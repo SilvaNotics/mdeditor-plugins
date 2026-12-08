@@ -26,7 +26,7 @@ jobs:
         name: Read plugin version
         shell: bash
         run: |
-          version=$(python -c 'import json; print(json.load(open("paper-pdf/manifest.json"))["version"])')
+          version=$(python -c 'import json; print(json.load(open("paper-pdf/manifest.json", encoding="utf-8"))["version"])')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "archive=io.mdeditor.paper-pdf-$version.zip" >> "$GITHUB_OUTPUT"
       - run: uv sync --project paper-pdf --locked

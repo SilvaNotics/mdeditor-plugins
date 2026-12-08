@@ -37,7 +37,7 @@ The source lock records the upstream URL and expected hash for each font asset.
 Put long equations in separate `$$` blocks. `aligned`, `cases`, and matrix environments such as
 `pmatrix` preserve their rows. In the IEEE layout, display equations are centered within their column. Long chained equalities
 are split into aligned rows when the relation marks are at the top level. Existing `aligned`,
-`cases` and matrix rows are preserved. Equations stay within their own column. Oversized math is fitted before a fresh print layout;
+`cases` and matrix rows are preserved. Equations stay within their own column. Oversized math is fitted inside measured wrappers without changing MathML font metrics;
 the preview warns when fitting requires substantial reduction. Put wide derivations in
 an `aligned` block or consecutive `$$` blocks.
 

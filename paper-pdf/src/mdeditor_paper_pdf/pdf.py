@@ -19,12 +19,11 @@ def serve_asset(route):
     route.fulfill(content_type='font/woff2', path=str(path))
 
 def fit_formulas(page):
-    # Chromium can drop the first page when multicolumn content is resized after layout.
-    # For columns, change font size and rebuild the document before printing.
+    # Keep MathML font metrics stable: resizing its font triggers Chromium column
+    # fragmentation bugs. A sized wrapper reserves the transformed equation bounds.
     return page.evaluate('''() => {
         const minimumReadableScale = 0.8;
         const fitMargin = 2;
-        const multiColumn = document.documentElement.classList.contains('ieee');
         const contentWidth = formula => formula.firstElementChild.getBoundingClientRect().width;
         let reduced = 0;
         for (const formula of document.querySelectorAll('.math > math')) {
@@ -36,12 +35,13 @@ def fit_formulas(page):
             if (available <= fitMargin || width <= available - fitMargin) continue;
             const scale = (available - fitMargin) / width;
             if (scale < minimumReadableScale) reduced++;
-            if (multiColumn) {
-                formula.style.fontSize = `${parseFloat(getComputedStyle(formula).fontSize) * scale}px`;
-                continue;
-            }
-            formula.style.transform = `scale(${scale})`;
-            formula.style.transformOrigin = 'center center';
+            const height = formula.getBoundingClientRect().height;
+            const wrapper = document.createElement('span');
+            wrapper.className = 'math-fit';
+            wrapper.style.cssText = `display:inline-block;width:${width * scale}px;height:${height * scale}px;vertical-align:middle;text-align:start`;
+            formula.replaceWith(wrapper);
+            wrapper.append(formula);
+            formula.style.cssText = `display:inline-block;inline-size:max-content;margin:0;transform:scale(${scale});transform-origin:top left`;
         }
         return reduced;
     }''')
@@ -67,12 +67,6 @@ def render_pdf(request):
             page.evaluate('document.fonts.ready')
             if '<math ' in html:
                 reduced = fit_formulas(page)
-                if request['options'].get('layout') == 'ieee':
-                    # Rebuild the fitted HTML before printing so Chromium starts
-                    # pagination with the final MathML dimensions.
-                    fitted = page.content()
-                    page.set_content(fitted, wait_until='load', timeout=25000)
-                    page.evaluate('document.fonts.ready')
                 if reduced:
                     warnings.append('Some display equations need substantial reduction to fit the selected text-column width. Split them into multiple lines for easier reading.')
             send('progress', percent=60)

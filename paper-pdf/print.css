@@ -96,5 +96,5 @@ math mtd[columnalign="left"] { text-align: left; }
 math mtd[columnalign="right"] { text-align: right; }
 .math.inline { display: inline-block; }
 .math.block { margin-block: .55em .7em; text-align: center; break-inside: avoid; }
-.math.block > math { inline-size: max-content; margin-inline: auto; }
+.math.block > math { display: inline-block; inline-size: max-content; margin-inline: auto; }
 .footnotes { font-size: .9em; }

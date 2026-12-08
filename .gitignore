@@ -1,0 +1,6 @@
+# Collection-repository tooling
+/.cache/
+/.vscode/
+/dist/
+/tools/__pycache__/
+.DS_Store

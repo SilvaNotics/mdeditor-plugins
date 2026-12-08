@@ -1,0 +1,13 @@
+# Paper PDF development environment and generated artifacts
+.venv/
+dist/
+build/
+__pycache__/
+.pytest_cache/
+.pyright/
+.mypy_cache/
+.coverage
+*.egg-info/
+requirements.lock
+/fonts/font-files/
+/STIXTwoMath.woff2

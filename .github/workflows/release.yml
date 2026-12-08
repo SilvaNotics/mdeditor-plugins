@@ -1,0 +1,83 @@
+name: Paper PDF plugin
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["paper-pdf/v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      archive: ${{ steps.metadata.outputs.archive }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - id: metadata
+        name: Read plugin version
+        shell: bash
+        run: |
+          version=$(python -c 'import json; print(json.load(open("paper-pdf/manifest.json"))["version"])')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "archive=io.mdeditor.paper-pdf-$version.zip" >> "$GITHUB_OUTPUT"
+      - run: uv sync --project paper-pdf --locked
+      - run: uv run --project paper-pdf python tools/build-plugin.py paper-pdf --prepare-fonts
+      - run: uv run --project paper-pdf playwright install chromium
+      - run: uv run --project paper-pdf python tools/build-plugin.py paper-pdf --output dist
+      - name: Extract packaged plugin for runtime tests
+        env:
+          ARCHIVE: ${{ steps.metadata.outputs.archive }}
+        run: |
+          $pluginRoot = Join-Path $env:RUNNER_TEMP 'paper-pdf-plugin'
+          New-Item -ItemType Directory -Force $pluginRoot | Out-Null
+          python -c 'import os, zipfile; zipfile.ZipFile("dist/" + os.environ["ARCHIVE"]).extractall(os.path.join(os.environ["RUNNER_TEMP"], "paper-pdf-plugin"))'
+      - name: Test packaged plugin
+        env:
+          MDEDITOR_PAPER_PDF_ROOT: ${{ runner.temp }}/paper-pdf-plugin
+        run: uv run --project paper-pdf python -m unittest discover -s paper-pdf/tests -v
+      - name: Check namespaced release tag
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: test "$TAG" = "paper-pdf/v$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paper-pdf-${{ steps.metadata.outputs.version }}
+          path: dist/${{ steps.metadata.outputs.archive }}
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/paper-pdf/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paper-pdf-${{ needs.verify.outputs.version }}
+          path: dist
+      - name: Publish plugin ZIP
+        env:
+          GH_REPO: SilvaNotics/mdeditor-plugins
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          ARCHIVE: ${{ needs.verify.outputs.archive }}
+        run: |
+          test "$TAG" = "paper-pdf/v$VERSION"
+          gh release create "$TAG" "dist/$ARCHIVE" \
+            --verify-tag \
+            --title "Paper PDF v$VERSION" \
+            --notes "Self-contained Paper PDF plugin archive. Includes offline fonts and pinned Python dependencies."

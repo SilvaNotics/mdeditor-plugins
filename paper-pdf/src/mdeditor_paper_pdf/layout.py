@@ -1,0 +1,92 @@
+"""Journal typography, title options and print HTML."""
+
+import base64
+from html import escape
+from pathlib import Path
+
+from .images import images
+from .markdown import language_tag, markdown
+
+ROOT = Path(__file__).resolve().parents[2]
+FONTS = ROOT / 'fonts'
+FONT_ORIGIN = 'https://paper-fonts.invalid'
+
+
+def font_css():
+    css = '\n'.join(path.read_text(encoding='utf-8') for path in sorted(FONTS.glob('*.css')))
+    return css.replace('url(font-files/', f'url({FONT_ORIGIN}/font-files/')
+
+def css_string(text):
+    # Escape each codepoint so a string can never close its CSS rule or the HTML style element.
+    return '"' + ''.join(f'\\{ord(c):x} ' for c in text) + '"'
+
+
+def paper_size(options):
+    size = options.get('paper')
+    if size in ('A4', 'Letter'):
+        return size
+    return 'Letter' if options.get('layout') == 'ieee' else 'A4'
+
+
+def html_document(request):
+    md, tokens, env, defaults = markdown(request)
+    options = defaults | request['options']
+    source = request['input'].get('sourceDir')
+    warnings = []
+    images(md, Path(source) if source else None, warnings)
+    body = md.renderer.render(tokens, md.options, env)
+    layout = 'ieee' if options.get('layout') == 'ieee' else 'article'
+    size = paper_size(options)
+    counter = {'decimal': 'decimal', 'roman': 'lower-roman', 'Roman': 'upper-roman'}.get(options.get('pageNumbers', 'decimal'))
+    margin = ['@page {', f'size: {size};']
+    for key, box in [('header', 'top-center'), ('footer', 'bottom-left')]:
+        value = options.get(key, '').replace('\r', ' ').replace('\n', ' ')
+        if value:
+            margin.append(f'@{box} {{ content: {css_string(value[:180])}; font-size: 8pt }}')
+    if counter:
+        margin.append(f'@bottom-right {{ content: counter(page, {counter}); font-size: 8pt }}')
+    margin.append('}')
+    title = options.get('title', '')
+    title_html = md.renderInline(title) if title else ''
+    subtitle = options.get('subtitle', '')
+    subtitle_html = md.renderInline(subtitle) if subtitle else ''
+    authors = escape(options.get('authors', ''))
+    abstract = escape(options.get('abstract', ''))
+    keywords = escape(options.get('keywords', ''))
+    lang = language_tag(options.get('language')) or defaults['language']
+    direction = 'rtl' if lang == 'ar' else 'ltr'
+    abstract_label, keywords_label = {
+        'zh-Hans': ('摘要', '关键词'), 'zh-Hant': ('摘要', '關鍵詞'), 'ja': ('要旨', 'キーワード'),
+        'ko': ('초록', '주제어'), 'ru': ('Аннотация', 'Ключевые слова'), 'ar': ('الملخص', 'الكلمات المفتاحية'),
+    }.get(lang, ('Abstract', 'Keywords'))
+    title_size = options.get('titleSize')
+    if type(title_size) is not int or not 1 <= title_size <= 72:
+        title_size = 24 if layout == 'ieee' else (20 if lang.startswith('zh-') else 23)
+    title_alignment = options.get('titleAlignment')
+    if title_alignment not in ('start', 'center', 'end'):
+        title_alignment = 'center'
+    title_weight = {'regular': 400, 'bold': 700}.get(options.get('titleWeight'), 400 if layout == 'ieee' else 700)
+    title_slant = 'italic' if options.get('titleItalic') is True else 'normal'
+    title_font = options.get('titleFont')
+    if title_font not in ('serif', 'sans'):
+        title_font = 'heading'
+    title_css = (f'header :is(h1, .subtitle) {{ text-align: {title_alignment}; }} '
+                 f'header h1 {{ font-size: {title_size}pt; font-weight: {title_weight}; '
+                 f'font-style: {title_slant}; font-family: var(--{title_font}); }}')
+    author_html = f'<p class="authors">{authors}</p>' if authors else ''
+    abstract_html = f'<p class="abstract"><strong>{abstract_label}.</strong> {abstract}</p>' if abstract else ''
+    keywords_html = f'<p class="keywords"><strong>{keywords_label}.</strong> {keywords}</p>' if keywords else ''
+    style = '\n'.join(((ROOT / 'print.css').read_text(encoding='utf-8'), font_css(), title_css, *margin))
+    if any('<math ' in part for part in (body, title_html, subtitle_html)):
+        font = base64.b64encode((ROOT / 'STIXTwoMath.woff2').read_bytes()).decode('ascii')
+        style += ("\n@font-face { font-family: 'Paper Math'; "
+                  f"src: url(data:font/woff2;base64,{font}) format('woff2'); }}")
+    paper_details = ''.join((f'<h1>{title_html}</h1>' if title else '',
+                             f'<p class="subtitle">{subtitle_html}</p>' if subtitle else '',
+                             author_html, abstract_html, keywords_html))
+    header = f'<header>{paper_details}</header>' if paper_details else ''
+    return f'''<!doctype html><html lang="{lang}" dir="{direction}" class="{layout}"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data: https://paper-fonts.invalid; base-uri 'none'; form-action 'none'">
+<title>{escape(title)}</title><style>{style}</style></head>
+<body>{header}
+<main>{body}</main></body></html>''', warnings

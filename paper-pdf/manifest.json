@@ -1,0 +1,396 @@
+{
+  "apiVersion": 1,
+  "id": "io.mdeditor.paper-pdf",
+  "name": "Paper PDF",
+  "version": "0.1.0",
+  "browser": "chromium",
+  "actions": [
+    {
+      "id": "export",
+      "title": "Paper PDF",
+      "kind": "export",
+      "extension": "pdf",
+      "preview": true,
+      "prepare": true,
+      "optionGroups": [
+        {
+          "label": "Title",
+          "labels": {
+            "zh": "标题"
+          },
+          "fields": [
+            "title",
+            "subtitle",
+            "titleSize",
+            "titleAlignment",
+            "titleWeight",
+            "titleItalic",
+            "titleFont"
+          ]
+        },
+        {
+          "label": "Page layout",
+          "labels": {
+            "zh": "页面版式"
+          },
+          "fields": [
+            "layout",
+            "paper",
+            "language"
+          ]
+        },
+        {
+          "label": "Paper details",
+          "labels": {
+            "zh": "论文信息"
+          },
+          "fields": [
+            "authors",
+            "abstract",
+            "keywords"
+          ]
+        },
+        {
+          "label": "Headers, footers and numbering",
+          "labels": {
+            "zh": "页眉、页脚与页码"
+          },
+          "fields": [
+            "header",
+            "footer",
+            "pageNumbers"
+          ]
+        }
+      ],
+      "options": [
+        {
+          "id": "layout",
+          "label": "Layout",
+          "type": "choice",
+          "default": "article",
+          "choices": [
+            {
+              "value": "article",
+              "label": "LaTeX single column",
+              "labels": {
+                "zh": "LaTeX 单栏"
+              }
+            },
+            {
+              "value": "ieee",
+              "label": "IEEE two columns",
+              "labels": {
+                "zh": "IEEE 双栏"
+              }
+            }
+          ],
+          "labels": {
+            "zh": "版式"
+          }
+        },
+        {
+          "id": "paper",
+          "label": "Paper size",
+          "type": "choice",
+          "default": "auto",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Layout default",
+              "labels": {
+                "zh": "按版式选择"
+              }
+            },
+            {
+              "value": "A4",
+              "label": "A4"
+            },
+            {
+              "value": "Letter",
+              "label": "Letter"
+            }
+          ],
+          "labels": {
+            "zh": "纸张尺寸"
+          }
+        },
+        {
+          "id": "language",
+          "label": "Document language",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "文档语言"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Automatic",
+              "labels": {
+                "zh": "自动识别"
+              }
+            },
+            {
+              "value": "en",
+              "label": "English / Latin script",
+              "labels": {
+                "zh": "英语／拉丁文字"
+              }
+            },
+            {
+              "value": "zh-Hans",
+              "label": "Simplified Chinese",
+              "labels": {
+                "zh": "简体中文"
+              }
+            },
+            {
+              "value": "zh-Hant",
+              "label": "Traditional Chinese",
+              "labels": {
+                "zh": "繁體中文"
+              }
+            },
+            {
+              "value": "ja",
+              "label": "Japanese",
+              "labels": {
+                "zh": "日本語"
+              }
+            },
+            {
+              "value": "ko",
+              "label": "Korean",
+              "labels": {
+                "zh": "한국어"
+              }
+            },
+            {
+              "value": "ru",
+              "label": "Russian / Cyrillic script",
+              "labels": {
+                "zh": "俄语／西里尔文字"
+              }
+            },
+            {
+              "value": "ar",
+              "label": "Arabic",
+              "labels": {
+                "zh": "العربية"
+              }
+            }
+          ]
+        },
+        {
+          "id": "title",
+          "label": "Title text",
+          "type": "multiline",
+          "default": "",
+          "labels": {
+            "zh": "标题文字"
+          }
+        },
+        {
+          "id": "subtitle",
+          "label": "Subtitle",
+          "type": "multiline",
+          "default": "",
+          "labels": {
+            "zh": "副标题"
+          }
+        },
+        {
+          "id": "titleSize",
+          "label": "Title size (pt, 0 = automatic)",
+          "type": "integer",
+          "default": 0,
+          "labels": {
+            "zh": "标题字号（pt，0 为自动）"
+          },
+          "min": 0,
+          "max": 72
+        },
+        {
+          "id": "titleAlignment",
+          "label": "Title alignment",
+          "type": "choice",
+          "default": "center",
+          "labels": {
+            "zh": "标题对齐"
+          },
+          "choices": [
+            {
+              "value": "start",
+              "label": "Start",
+              "labels": {
+                "zh": "靠起始侧"
+              }
+            },
+            {
+              "value": "center",
+              "label": "Center",
+              "labels": {
+                "zh": "居中"
+              }
+            },
+            {
+              "value": "end",
+              "label": "End",
+              "labels": {
+                "zh": "靠结束侧"
+              }
+            }
+          ]
+        },
+        {
+          "id": "titleWeight",
+          "label": "Title weight",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "标题字重"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Template default",
+              "labels": {
+                "zh": "按版式选择"
+              }
+            },
+            {
+              "value": "regular",
+              "label": "Regular",
+              "labels": {
+                "zh": "常规"
+              }
+            },
+            {
+              "value": "bold",
+              "label": "Bold",
+              "labels": {
+                "zh": "加粗"
+              }
+            }
+          ]
+        },
+        {
+          "id": "titleItalic",
+          "label": "Italic title",
+          "type": "boolean",
+          "default": false,
+          "labels": {
+            "zh": "标题斜体"
+          }
+        },
+        {
+          "id": "titleFont",
+          "label": "Title font family",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "标题字体"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Language default",
+              "labels": {
+                "zh": "按语言选择"
+              }
+            },
+            {
+              "value": "serif",
+              "label": "Serif",
+              "labels": {
+                "zh": "衬线（如宋体）"
+              }
+            },
+            {
+              "value": "sans",
+              "label": "Sans serif",
+              "labels": {
+                "zh": "无衬线（如黑体）"
+              }
+            }
+          ]
+        },
+        {
+          "id": "authors",
+          "label": "Authors",
+          "type": "string",
+          "default": "",
+          "labels": {
+            "zh": "作者"
+          }
+        },
+        {
+          "id": "abstract",
+          "label": "Abstract",
+          "type": "multiline",
+          "default": "",
+          "labels": {
+            "zh": "摘要"
+          }
+        },
+        {
+          "id": "keywords",
+          "label": "Keywords",
+          "type": "string",
+          "default": "",
+          "labels": {
+            "zh": "关键词"
+          }
+        },
+        {
+          "id": "header",
+          "label": "Running header",
+          "type": "string",
+          "default": "",
+          "labels": {
+            "zh": "页眉"
+          }
+        },
+        {
+          "id": "footer",
+          "label": "Running footer",
+          "type": "string",
+          "default": "",
+          "labels": {
+            "zh": "页脚"
+          }
+        },
+        {
+          "id": "pageNumbers",
+          "label": "Page numbers",
+          "type": "choice",
+          "default": "decimal",
+          "choices": [
+            {
+              "value": "off",
+              "label": "Off",
+              "labels": {
+                "zh": "不显示"
+              }
+            },
+            {
+              "value": "decimal",
+              "label": "1, 2, 3"
+            },
+            {
+              "value": "roman",
+              "label": "i, ii, iii"
+            },
+            {
+              "value": "Roman",
+              "label": "I, II, III"
+            }
+          ],
+          "labels": {
+            "zh": "页码"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,415 @@
+from contextlib import closing
+import ctypes
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import unicodedata
+
+ROOT = Path(os.environ.get('MDEDITOR_PAPER_PDF_ROOT', Path(__file__).resolve().parents[1]))
+
+
+class PaperTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+        self.source = self.dir / '中文 sample.md'
+        self.pdf = self.dir / 'output.pdf'
+        self.source.write_text(r'''---
+title: 中文排版 · Research paper
+authors: [Alice, 王明]
+abstract: Abstract text
+keywords: [PDF, 中文]
+---
+
+# Methods
+
+The inline formula $x^2 + y^2$ has readable math.
+
+$$
+\frac{1}{2}
+$$
+
+| Metric | Value |
+| --- | ---: |
+| Score | 95 |
+
+A reference[^q].
+
+[^q]: An endnote.
+
+![Remote image](https://invalid.example/a.png)
+
+''' + '\n\n'.join(f'Paragraph {i:03d}. ' + 'Research text with selectable characters. ' * 13 for i in range(42)), encoding='utf-8')
+
+    def call(self, operation, **extra):
+        request = {'apiVersion': 1, 'action': 'export', 'operation': operation,
+                   'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': str(self.dir)},
+                   'options': {}, **extra}
+        result = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(ROOT / 'entry.py')],
+                                input=json.dumps(request) + '\n', text=True, encoding='utf-8',
+                                capture_output=True, timeout=100)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        message = json.loads(result.stdout.splitlines()[-1])
+        self.assertEqual(message['type'], 'result', message)
+        return message['data']
+
+    def test_title_settings_and_chinese_math_paragraph_print_to_pdf(self):
+        import pypdfium2 as pdfium
+        from pypdfium2 import raw
+
+        self.source.write_text(r"""# 微分中值定理习题
+
+## 一、中值定理
+
+由 $0<f(x)<1$ 得 $$F(0)=f(0)>0,\qquad F(1)=f(1)-1<0.$$函数连续，存在 $\xi\in(0,1)$。
+
+把方程左端看成某个函数的导数，令 $F(x)=a_0x+\frac{a_1}{2}x^2+\cdots+\frac{a_n}{n+1}x^{n+1}$。
+""", encoding='utf-8')
+        self.call('run', output=str(self.pdf), options={
+            'title': 'Title first\nTitle second', 'titleSize': 31,
+            'titleAlignment': 'end', 'titleWeight': 'regular', 'language': 'zh-Hans',
+        })
+        with pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page, closing(page.get_textpage()) as text:
+            contents = text.get_text_bounded()
+            self.assertIn('函数连续，存在', ''.join(contents.split()))
+            self.assertIn('ξ', unicodedata.normalize('NFKC', contents))
+            self.assertNotIn('$', contents)
+            self.assertNotIn(r'\xi', contents)
+            self.assertIn('Title first\r\nTitle second', contents)
+            titles = [i for i in range(text.count_chars()) if raw.FPDFText_GetUnicode(text.raw, i) == ord('T')]
+            self.assertEqual(len(titles), 2)
+            for index in titles:
+                box = text.get_charbox(index)
+                matrix = raw.FS_MATRIX()
+                self.assertTrue(raw.FPDFText_GetMatrix(text.raw, index, ctypes.byref(matrix)))
+                # Chromium prints in CSS px with a page transform of 0.75 pt / px.
+                size = raw.FPDFText_GetFontSize(text.raw, index) * matrix.a
+                self.assertGreater(box[0], page.get_width() / 2)
+                self.assertAlmostEqual(size, 31, delta=.5)
+            self.assertGreater(text.get_charbox(titles[0])[1], text.get_charbox(titles[1])[1] + 25)
+        self.assertRegex(self.pdf.read_bytes(), rb'/BaseFont /[^\s/]*STIXTwoMath')
+
+    def test_simsun_title_styles_change_printed_glyphs(self):
+        from PIL import ImageChops
+        import pypdfium2 as pdfium
+
+        title = '局部曲率约束下的传感器序列重建'
+        self.source.write_text(f'# {title}\n\n这是本文的研究方法。', encoding='utf-8')
+        images = {}
+        for weight, italic in (('regular', False), ('bold', False), ('regular', True), ('bold', True)):
+            self.call('run', output=str(self.pdf), options={
+                'titleFont': 'serif', 'titleSize': 28, 'titleWeight': weight, 'titleItalic': italic,
+                'layout': 'ieee', 'language': 'zh-Hans',
+            })
+            if (weight, italic) == ('regular', False) and b'SimSun' not in self.pdf.read_bytes():
+                self.skipTest('SimSun is unavailable')
+            with (pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page,
+                  closing(page.get_textpage()) as text, closing(page.render(scale=2)) as bitmap):
+                self.assertIn(title, text.get_text_bounded())
+                images[weight, italic] = bitmap.to_pil().convert('L').crop((95, 117, 1120, 188))
+        for weight in ('regular', 'bold'):
+            changed = ImageChops.difference(images[weight, False], images[weight, True])
+            self.assertIsNotNone(changed.getbbox(), f'{weight} title should slant')
+        regular_ink = sum(images['regular', False].histogram()[:128])
+        bold_ink = sum(images['bold', False].histogram()[:128])
+        self.assertGreater(bold_ink, 1.1 * regular_ink)
+
+    def test_inline_markdown_and_title_slant_survive_print_layout(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+        from playwright.sync_api import sync_playwright
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        self.source.write_text('''# **定理**与 *Proof*
+
+正文 **粗体 Bold**、*斜体 Italic*、***粗斜体 Both*** 和 ***`x`***。
+
+- [Reference](https://example.org)
+- ~~Revised~~
+''', encoding='utf-8')
+        request = {'input': {'name': self.source.name, 'path': str(self.source)},
+                   'options': {'titleWeight': 'regular'}}
+        with sync_playwright() as pw, pw.chromium.launch(channel='chromium') as browser:
+            page = browser.new_page()
+            page.emulate_media(media='print')
+            page.set_content(paper.html_document(request)[0])
+            self.assertEqual(page.locator('header h1').inner_text(), '定理与 Proof')
+            self.assertEqual(page.locator('header h1 strong').inner_text(), '定理')
+            self.assertEqual(page.locator('header h1 em').inner_text(), 'Proof')
+            self.assertEqual(page.locator('main li a').inner_text(), 'Reference')
+            self.assertEqual(page.locator('main li s').inner_text(), 'Revised')
+            for selector, weight, slant in (
+                ('main p strong', '700', 'normal'),
+                ('main p em', '400', 'italic'),
+                ('main p em strong', '700', 'italic'),
+                ('main p code', '700', 'italic'),
+            ):
+                self.assertEqual(page.locator(selector).first.evaluate(
+                    'n => [getComputedStyle(n).fontWeight, getComputedStyle(n).fontStyle]'), [weight, slant])
+            request['options'] = {'title': 'Vector **methods**\n<script>literal</script>',
+                                  'subtitle': 'A *controlled* comparison',
+                                  'titleWeight': 'bold', 'titleItalic': True}
+            page.set_content(paper.html_document(request)[0])
+            heading = page.locator('header h1')
+            self.assertEqual(heading.inner_text(), 'Vector methods\n<script>literal</script>')
+            self.assertEqual(heading.locator('script').count(), 0)
+            self.assertEqual(page.locator('header .subtitle em').inner_text(), 'controlled')
+            self.assertLess(page.locator('header .subtitle').evaluate('n => parseFloat(getComputedStyle(n).fontSize)'),
+                            heading.evaluate('n => parseFloat(getComputedStyle(n).fontSize)'))
+            self.assertEqual(heading.evaluate(
+                'n => [getComputedStyle(n).fontWeight, getComputedStyle(n).fontStyle]'), ['700', 'italic'])
+
+    def test_display_math_interrupts_prose_without_eating_adjacent_lines(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+        from playwright.sync_api import sync_playwright
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        self.source.write_text(r'''# 微分中值定理习题
+
+## 一、中值定理
+
+令 $F(x)=f(x)-x$。由 $0<f(x)<1$ 得
+$$F(0)>0,\qquad F(1)<0.$$
+于是 $F$ 在区间上有零点。
+$$F'(x)
+=f'(x)-1.$$
+连续公式如下。
+$$a=1$$
+$$b=2$$
+其中 $a+b=3$，且 $$a+b=3$$ 也可行内显示。
+
+> 证明 $f$ 连续。
+> $$f(x)=x$$
+> 因此结论成立。
+
+- 同理有
+  $$g(x)=x$$
+  故结论成立。
+
+```markdown
+$$literal$$
+```
+''', encoding='utf-8')
+        request = {'input': {'name': self.source.name, 'path': str(self.source)}, 'options': {}}
+        with sync_playwright() as pw, pw.chromium.launch(channel='chromium') as browser:
+            page = browser.new_page()
+            page.emulate_media(media='print')
+            page.set_content(paper.html_document(request)[0])
+            self.assertEqual(page.locator('main .math.block > math[display="block"]').count(), 6)
+            self.assertEqual(page.locator('main > .math.block + p').count(), 3)
+            self.assertEqual(page.locator('blockquote .math.block, li .math.block').count(), 2)
+            self.assertEqual(page.locator('pre').inner_text().strip(), '$$literal$$')
+            self.assertIn('于是', page.locator('main > p').nth(1).inner_text())
+            self.assertEqual(page.locator('main .math.inline > math[display="inline"]').count(), 6)
+            self.assertIn('SimHei', page.locator('header h1').evaluate('n => getComputedStyle(n).fontFamily'))
+            self.assertIn('SimSun', page.locator('main > p').first.evaluate('n => getComputedStyle(n).fontFamily'))
+            self.assertEqual(page.locator('main').evaluate('n => getComputedStyle(n).textAlign'), 'start')
+            self.assertEqual(page.locator('header').evaluate('n => getComputedStyle(n).borderBottomStyle'), 'solid')
+            self.assertEqual(page.locator('main > p:has(+ .math.block)').first.evaluate(
+                'n => getComputedStyle(n).breakAfter'), 'avoid')
+
+    def test_ieee_near_column_width_equation_stays_centered_in_column(self):
+        import pypdfium2 as pdfium
+
+        self.source.write_text(r"""# Measurement precision
+
+$$111=\sqrt{\frac{1}{|M|}\sum_{i\in M}(x_i-z_i)^2},\qquad B=\left|\max_i x_i-\max_i z_i\right|+999$$
+
+""" + ('Measurement errors were recorded at each sample point.\n\n' * 30), encoding='utf-8')
+        self.call('run', output=str(self.pdf), options={'layout': 'ieee'})
+        with (pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page,
+              closing(page.get_textpage()) as text):
+            def marker_box(marker):
+                with closing(text.search(marker)) as search:
+                    match = search.get_next()
+                self.assertIsNotNone(match, marker)
+                start, count = match
+                return text.get_charbox(start)[0], text.get_charbox(start + count - 1)[2]
+
+            left, _ = marker_box('111')
+            _, right = marker_box('999')
+            # First column is between the 18 mm page margin and the 6 mm gutter.
+            column_left = 18 * 72 / 25.4
+            column_right = page.get_width() / 2 - 3 * 72 / 25.4
+            self.assertGreaterEqual(left, column_left - 1)
+            self.assertLessEqual(right, column_right + 1)
+            self.assertAlmostEqual((left + right) / 2, (column_left + column_right) / 2, delta=2)
+
+    def test_subtitle_is_optional_and_keeps_inline_typography(self):
+        self.source.write_text('---\ntitle: Experimental paper\nsubtitle: A *controlled* comparison\n---\n\n## Methods\n', encoding='utf-8')
+        self.assertEqual(self.call('prepare')['defaults']['subtitle'], 'A *controlled* comparison')
+
+    def test_prepare_infers_document_language_without_using_app_locale(self):
+        for source, language in (
+            ('English paper with formula $x=0$.', 'en'),
+            ('这是含有行内公式 $x=0$ 的中文正文。', 'zh-Hans'),
+            ('日本語の本文です。', 'ja'),
+            ('한국어 논문의 본문입니다.', 'ko'),
+            ('هذا نص البحث باللغة العربية.', 'ar'),
+            ('Это текст научной статьи.', 'ru'),
+            ('---\nlang: zh-TW\n---\n這是論文的內文。', 'zh-Hant'),
+        ):
+            with self.subTest(language=language):
+                self.source.write_text(source, encoding='utf-8')
+                self.assertEqual(self.call('prepare', locale='zh')['defaults']['language'], language)
+
+    def test_front_matter_provides_defaults_without_touching_input(self):
+        before = self.source.read_bytes()
+        values = self.call('prepare')['defaults']
+        self.assertEqual(values['title'], '中文排版 · Research paper')
+        self.assertEqual(values['authors'], 'Alice, 王明')
+        self.assertEqual(self.source.read_bytes(), before)
+
+    def test_long_chained_equation_is_split_into_aligned_rows(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+        from playwright.sync_api import sync_playwright
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        import sys
+        sys.path.insert(0, str(ROOT / 'src'))
+        from mdeditor_paper_pdf.markdown import align_long_equation
+        grouped = (r"f(x)=\begin{cases}x^2 & x\ge0\\-x & x<0\end{cases},\quad A=\begin{pmatrix}1&0\\0&1\end{pmatrix},\quad "
+                   + ' + '.join(f'x_{{{i}}}' for i in range(12)))
+        self.assertGreater(len(grouped), 110)
+        self.assertEqual(align_long_equation(grouped), grouped)
+        self.source.write_text(r"""# 曲率计算
+
+$$
+3\rho\frac{d^2\rho}{ds^2}-\left(\frac{d\rho}{ds}\right)^2
+=3\cdot\frac12(4x+1)^{3/2}\cdot\frac{6}{\sqrt{4x+1}}-36x
+=9(4x+1)-36x=9
+$$
+""", encoding='utf-8')
+        request = {'input': {'name': self.source.name, 'path': str(self.source)},
+                   'options': {'layout': 'ieee'}}
+        with sync_playwright() as pw, pw.chromium.launch(channel='chromium') as browser:
+            page = browser.new_page()
+            page.emulate_media(media='print')
+            page.set_content(paper.html_document(request)[0])
+            equation = page.locator('main .math.block > math')
+            self.assertEqual(equation.locator('mtable mtr').count(), 3)
+            self.assertLess(equation.evaluate('n => n.getBoundingClientRect().width'), 330)
+            paper.fit_formulas(page)
+            self.assertEqual(page.locator('.math.block').evaluate('n => n.style.columnSpan'), '')
+
+    def test_wide_math_keeps_opening_content_on_first_page(self):
+        import pypdfium2 as pdfium
+
+        polynomial = ' + '.join(fr'a_{{{i}}}x^{{{i}}}' for i in range(16)) + '=98765'
+        derivations = '\n\n'.join(
+            f'### Derivation {i + 1}\n\nA wide equation follows.\n\n$$\n{polynomial}\n$$'
+            for i in range(24)
+        )
+        self.source.write_text('# Wide formula layout\n\n## Methods\n\n'
+                               + 'Opening body text must stay on page one.\n\n' + derivations,
+                               encoding='utf-8')
+        result = self.call('run', output=str(self.pdf), options={'layout': 'ieee', 'paper': 'A4'})
+        self.assertTrue(any('substantial reduction' in warning for warning in result['warnings']))
+        with pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page, closing(page.get_textpage()) as text:
+            contents = text.get_text_bounded()
+            self.assertIn('Methods', contents)
+            self.assertIn('Opening body text', contents)
+
+    def test_complex_proof_prints_in_both_layouts(self):
+        import pypdfium2 as pdfium
+        from pypdfium2 import raw
+
+        polynomial = ' + '.join(fr'a_{{{i}}}x^{{{i}}}' for i in range(16))
+        self.source.write_text(r'''# 复杂数学命题排版
+
+## 定理一 · 多行推导
+
+$$
+\begin{aligned}
+H(x)&=x+\frac{x^2}{4}\\
+&=x\left(1+\frac{x}{4}\right).
+\end{aligned}
+$$
+
+$$
+f(x)=\begin{cases}x^2 & \text{当 }x\ge0\\-x & \text{当 }x<0\end{cases},\quad
+A=\begin{pmatrix}1&\frac{1}{2}\\0&1\end{pmatrix}
+$$
+
+$$
+''' + polynomial + r'''=98765
+$$
+
+''' + ('这是用来检查跨页位置的数学证明段落。\n\n' * 82) + r'''## 定理二 · 极限
+
+$$
+\lim_{n\to\infty}\int_0^1\frac{1}{1+x^n}\,dx=1
+$$
+
+证毕。''', encoding='utf-8')
+        for layout in ('article', 'ieee'):
+            with self.subTest(layout=layout):
+                self.call('run', output=str(self.pdf), options={'layout': layout, 'pageNumbers': 'off'})
+                with pdfium.PdfDocument(self.pdf) as pdf:
+                    self.assertGreater(len(pdf), 1)
+                    with closing(pdf[0]) as page, closing(page.get_textpage()) as text:
+                        contents = text.get_text_bounded()
+                        self.assertNotIn('&', contents)
+                        self.assertIn('≥', contents)
+                        self.assertEqual(contents.count('当'), 2)
+                        equals = [text.get_charbox(i) for i in range(text.count_chars())
+                                  if raw.FPDFText_GetUnicode(text.raw, i) == ord('=')]
+                        self.assertGreaterEqual(len(equals), 5)
+                        self.assertAlmostEqual(equals[0][0], equals[1][0], delta=1)
+                        self.assertGreater(equals[0][1], equals[1][1] + 6)
+                        with closing(text.search('98765')) as search:
+                            match = search.get_next()
+                        self.assertIsNotNone(match, contents[:450])
+                        start, length = match
+                        beginning = text.get_charbox(start)
+                        end = text.get_charbox(start + length - 1)
+                        self.assertLess(end[2], page.get_width() - 48)
+                        if layout == 'ieee':
+                            half_gutter = 3 * 72 / 25.4
+                            if beginning[0] < page.get_width() / 2:
+                                self.assertLessEqual(end[2], page.get_width() / 2 - half_gutter + 1)
+                            else:
+                                self.assertGreaterEqual(beginning[0], page.get_width() / 2 + half_gutter - 1)
+                    with closing(pdf[len(pdf) - 1]) as page, closing(page.get_textpage()) as text:
+                        final = ''.join(text.get_text_bounded().split())
+                        self.assertIn('定理二', final)
+                        self.assertIn('∫', final)
+                        self.assertIn('证毕', final)
+
+    def test_paged_pdf_has_real_text_margins_and_png(self):
+        import pypdfium2 as pdfium
+        data = self.call('run', output=str(self.pdf), options={
+            'layout': 'ieee', 'header': 'Lab header', 'footer': 'Draft', 'pageNumbers': 'roman'})
+        self.assertGreater(data['pages'], 1)
+        self.assertTrue(any('Remote image' in message for message in data['warnings']))
+        with pdfium.PdfDocument(self.pdf) as pdf:
+            self.assertEqual(len(pdf), data['pages'])
+            with closing(pdf[0]) as page, closing(page.get_textpage()) as text:
+                first = text.get_text_bounded()
+                self.assertIn('Research paper', first)
+                self.assertIn('中文排版', first.replace(' ', ''))
+                self.assertIn('Lab header', first)
+                self.assertIn('Draft', first)
+                self.assertRegex(first, r'\bi\b')
+                self.assertAlmostEqual(page.get_width(), 612, delta=2)
+                body = [(text.get_charbox(i)[0], text.get_charbox(i)[1]) for i in range(text.count_chars())
+                        if text.get_text_range(i, 1, errors='ignore') == 'P']
+                self.assertTrue(any(x < 140 and 80 < y < 610 for x, y in body))
+                self.assertTrue(any(x > 280 and 80 < y < 610 for x, y in body))
+        image = self.dir / 'page.png'
+        self.call('preview', artifact=str(self.pdf), page=2, output=str(image))
+        self.assertEqual(image.read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
+
+
+if __name__ == '__main__':
+    unittest.main()

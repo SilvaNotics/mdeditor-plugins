@@ -15,23 +15,23 @@ html {
 }
 html:lang(zh-Hans) {
   --serif: var(--latin), "Paper Song", SimSun, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Microsoft YaHei", serif;
-  --cjk-sans: SimHei, "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --cjk-sans: SimHei, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
 }
 html:lang(zh-Hant) {
   --serif: var(--latin), PMingLiU, "Songti TC", "Noto Serif CJK TC", "Source Han Serif TC", "Noto Serif TC", "Microsoft JhengHei", serif;
-  --sans: Arial, "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Noto Sans TC", sans-serif;
+  --sans: Arial, "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", sans-serif;
 }
 html:lang(ja) {
   --serif: var(--latin), "Yu Mincho", "MS Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", "Noto Serif JP", "Yu Gothic", "MS Gothic", serif;
-  --cjk-sans: "Yu Gothic", "MS Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+  --cjk-sans: "Yu Gothic", "MS Gothic", "Hiragino Sans", "Noto Sans CJK JP", sans-serif;
 }
 html:is(:lang(zh-Hans), :lang(ja)) {
-  --heading: var(--latin), var(--cjk-sans);
+  --heading: var(--latin), var(--cjk-sans), var(--serif);
   --sans: Arial, var(--cjk-sans);
 }
 html:lang(ko) {
   --serif: var(--latin), Batang, "AppleMyungjo", "Noto Serif CJK KR", "Noto Serif KR", "Nanum Myeongjo", "Malgun Gothic", serif;
-  --sans: Arial, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", sans-serif;
+  --sans: Arial, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
 }
 html:lang(ar) {
   --serif: "Traditional Arabic", "Noto Naskh Arabic", "Geeza Pro", Amiri, var(--latin), "Segoe UI", serif;

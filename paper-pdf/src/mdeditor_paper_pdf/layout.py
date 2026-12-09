@@ -13,8 +13,19 @@ FONTS = ROOT / 'fonts'
 FONT_ORIGIN = 'https://paper-fonts.invalid'
 
 
-def font_css():
-    css = '\n'.join(path.read_text(encoding='utf-8') for path in sorted(FONTS.glob('*.css')))
+FONT_FILES = {
+    'base': ('STIXTwoTextAll.css', 'NotoSans.css'),
+    'zh-Hans': ('NotoSerifSC.css',),
+    'zh-Hant': ('NotoSerifTC.css',),
+    'ja': ('NotoSerifJP.css',),
+    'ko': ('NotoSerifKR.css',),
+    'ar': ('NotoNaskhArabicAll.css', 'NotoSansArabic.css'),
+}
+
+
+def font_css(language):
+    names = (*FONT_FILES['base'], *FONT_FILES.get(language, ()))
+    css = '\n'.join((FONTS / name).read_text(encoding='utf-8') for name in names)
     return css.replace('url(font-files/', f'url({FONT_ORIGIN}/font-files/')
 
 def css_string(text):
@@ -93,7 +104,7 @@ def html_document(request):
     corresponding_html = f'<p class="corresponding">{corresponding}</p>' if corresponding else ''
     abstract_html = f'<p class="abstract"><strong>{abstract_label}.</strong> {abstract}</p>' if abstract else ''
     keywords_html = f'<p class="keywords"><strong>{keywords_label}.</strong> {keywords}</p>' if keywords else ''
-    style = '\n'.join(((ROOT / 'print.css').read_text(encoding='utf-8'), font_css(),
+    style = '\n'.join(((ROOT / 'print.css').read_text(encoding='utf-8'), font_css(lang),
                        option_css(resolved), title_css, *margin))
     if any('<math ' in part for part in (body, title_html, subtitle_html)):
         font = base64.b64encode((ROOT / 'STIXTwoMath.woff2').read_bytes()).decode('ascii')

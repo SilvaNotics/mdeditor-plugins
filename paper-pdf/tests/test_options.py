@@ -1,12 +1,15 @@
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = spec_from_file_location('paper_options', ROOT / 'src/mdeditor_paper_pdf/options.py')
 options = module_from_spec(SPEC)
 SPEC.loader.exec_module(options)
+sys.path.insert(0, str(ROOT / 'src'))
+from mdeditor_paper_pdf import layout
 
 
 class OptionTests(unittest.TestCase):
@@ -61,6 +64,15 @@ class OptionTests(unittest.TestCase):
         self.assertLessEqual(expected, fields.keys())
         self.assertIn('thesis', {item['value'] for item in fields['layout']['choices']})
         self.assertIn('manuscript', {item['value'] for item in fields['layout']['choices']})
+
+    def test_font_css_selects_only_the_document_language(self):
+        zh = layout.font_css('zh-Hans')
+        en = layout.font_css('en')
+        self.assertIn("font-family: 'Noto Serif SC'", zh)
+        self.assertNotIn("font-family: 'Noto Serif JP'", zh)
+        self.assertNotIn("font-family: 'Noto Sans SC'", zh)
+        self.assertIn("font-family: 'STIX Two Text'", en)
+        self.assertNotIn("font-family: 'Noto Serif SC'", en)
 
 
 if __name__ == '__main__':

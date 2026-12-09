@@ -480,6 +480,179 @@ $$
         self.assertIn('content: counter(h1) ". ";', html)
         self.assertIn('content: counter(h1) "." counter(h2) ". ";', html)
 
+    def test_all_presets_export_with_their_expected_page_size(self):
+        import pypdfium2 as pdfium
+
+        self.source.write_text('# Preset\n\nBody text with $x=1$.', encoding='utf-8')
+        expected = {'article': 595, 'ieee': 612, 'thesis': 595, 'manuscript': 595}
+        for layout, width in expected.items():
+            with self.subTest(layout=layout):
+                result = self.call('run', output=str(self.pdf), options={
+                    'layout': layout, 'language': 'en', 'pageNumbers': 'off',
+                })
+                self.assertGreaterEqual(result['pages'], 1)
+                with pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page:
+                    self.assertAlmostEqual(page.get_width(), width, delta=2)
+
+    def test_mixed_markdown_syntax_and_professional_options_export(self):
+        from PIL import Image
+        import pypdfium2 as pdfium
+
+        for name, format in (
+            ('figure.png', 'PNG'), ('photo.jpg', 'JPEG'),
+            ('diagram.gif', 'GIF'), ('plot.webp', 'WEBP'),
+        ):
+            Image.new('RGB', (24, 16), (185, 90, 60)).save(self.dir / name, format=format)
+        self.source.write_text(r'''# Syntax coverage
+
+## Inline composition
+
+Text with **bold**, *italic*, ***both***, ~~removed~~, `inline code`,
+[a link](https://example.org), escaped \*asterisks\*, and <span>literal HTML</span>.
+
+## Lists and quotes
+
+- First item
+  - Nested item
+  - [ ] Task-looking text
+1. Ordered one
+2. Ordered two
+
+> Outer quotation with **formatting**.
+>
+> > Nested quotation.
+
+## Table
+
+| Left | Center | Right |
+| :--- | :----: | ----: |
+| A | B | 10 |
+| C | D | 20 |
+
+## Code and math
+
+```python
+print("fenced code")
+```
+
+Inline $\alpha+\beta$ and display:
+
+$$
+\begin{aligned}
+x &= y + z\\
+&= 2z
+\end{aligned}
+$$
+
+## Notes
+
+One reference[^one], then the same reference again[^one].
+
+[^one]: Endnote text with *emphasis*.
+
+## Images
+
+![PNG](figure.png)
+*PNG caption*
+
+![JPEG](photo.jpg)
+*JPEG caption*
+
+![GIF](diagram.gif)
+*GIF caption*
+
+![WEBP](plot.webp)
+*WEBP caption*
+''', encoding='utf-8')
+        result = self.call('run', output=str(self.pdf), options={
+            'layout': 'thesis',
+            'language': 'en',
+            'title': 'Composition **paper**',
+            'affiliations': 'Department of Testing\nExample University',
+            'corresponding': 'author@example.org',
+            'marginTop': 24,
+            'marginRight': 22,
+            'marginBottom': 26,
+            'marginLeft': 28,
+            'bodySize': '11',
+            'lineSpacing': '1.3',
+            'paragraphSpacing': 'large',
+            'firstLineIndent': '1em',
+            'bodyAlignment': 'justify',
+            'headingAlignment': 'center',
+            'numberHeadings': True,
+            'header': 'Composition test',
+            'footer': 'Review copy',
+            'pageNumbers': 'decimal',
+            'pageNumberPosition': 'header-center',
+        })
+        self.assertFalse([warning for warning in result['warnings'] if 'Skipped image' in warning])
+        with pdfium.PdfDocument(self.pdf) as pdf:
+            self.assertGreater(len(pdf), 1)
+            with closing(pdf[0]) as page:
+                self.assertAlmostEqual(page.get_width(), 595, delta=2)
+            contents = []
+            for index in range(len(pdf)):
+                with closing(pdf[index]) as page, closing(page.get_textpage()) as text:
+                    contents.append(text.get_text_bounded())
+        joined = ' '.join('\n'.join(contents).split())
+        for expected in (
+            'bold', 'italic', 'removed', 'inline code', 'a link',
+            '<span>literal HTML</span>', 'Nested item', 'Ordered two', 'Nested quotation',
+            'fenced code', 'Endnote text', 'PNG caption', 'JPEG caption',
+            'GIF caption', 'WEBP caption', 'Department of Testing', 'author@example.org',
+        ):
+            self.assertIn(expected, joined)
+        self.assertNotIn('0.1.', joined)
+        self.assertIn('1. Inline composition', joined)
+        self.assertNotIn('Skipped image', ' '.join(result['warnings']))
+
+    def test_untrusted_metadata_cannot_inject_print_markup_or_css(self):
+        from html.parser import HTMLParser
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        self.source.write_text('# Safe title\n\nBody.', encoding='utf-8')
+        html = paper.html_document({
+            'input': {'name': self.source.name, 'path': str(self.source)},
+            'options': {
+                'affiliations': '</p><script>alert(1)</script>',
+                'corresponding': '"><img src=x onerror=alert(2)>',
+                'header': '"); @bottom-left { color: red } body { display: none }',
+                'footer': 'url(javascript:alert(3))',
+            },
+        })[0]
+        class Tags(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.names = set()
+
+            def handle_starttag(self, tag, attrs):
+                self.names.add(tag.lower())
+
+        tags = Tags()
+        tags.feed(html)
+        self.assertNotIn('<script', html.lower())
+        self.assertNotIn('script', tags.names)
+        self.assertNotIn('img', tags.names)
+        self.assertNotIn('@bottom-left { color: red', html)
+        self.assertNotIn('display: none', html)
+
+    def test_parent_relative_images_are_not_read(self):
+        from PIL import Image
+
+        secret = self.dir.parent / f'{self.dir.name}-secret.png'
+        Image.new('RGB', (8, 8), (220, 20, 20)).save(secret)
+        self.addCleanup(secret.unlink, missing_ok=True)
+        self.source.write_text(
+            '# Images\n\n![outside](../' + secret.name + ')\n', encoding='utf-8')
+        result = self.call('run', output=str(self.pdf), options={'layout': 'article'})
+        self.assertTrue(any('Skipped image' in warning for warning in result['warnings']))
+        with self.pdf.open('rb') as stream:
+            self.assertEqual(stream.read(5), b'%PDF-')
+
 
 if __name__ == '__main__':
     unittest.main()

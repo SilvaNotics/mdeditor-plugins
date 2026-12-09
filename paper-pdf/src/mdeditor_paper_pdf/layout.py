@@ -51,6 +51,15 @@ def html_document(request):
     resolved = resolve_options(options, lang)
     layout = resolved['layout']
     size = resolved['paper']
+    first_heading = next((int(token.tag[1]) for token in tokens if token.type == 'heading_open'), 1)
+    numbering_css = ''
+    if resolved['numberHeadings'] and first_heading > 1:
+        numbering_css = '\n'.join(
+            f'.numbered main h{level}::before {{ content: '
+            + ' "." '.join(f'counter(h{counter})' for counter in range(first_heading, level + 1))
+            + ' ". "; }'
+            for level in range(first_heading, 7)
+        )
     counter = {'decimal': 'decimal', 'roman': 'lower-roman', 'Roman': 'upper-roman'}.get(options.get('pageNumbers', 'decimal'))
     margin = ['@page {', f'size: {size};']
     position = resolved['pageNumberPosition']
@@ -105,7 +114,7 @@ def html_document(request):
     abstract_html = f'<p class="abstract"><strong>{abstract_label}.</strong> {abstract}</p>' if abstract else ''
     keywords_html = f'<p class="keywords"><strong>{keywords_label}.</strong> {keywords}</p>' if keywords else ''
     style = '\n'.join(((ROOT / 'print.css').read_text(encoding='utf-8'), font_css(lang),
-                       option_css(resolved), title_css, *margin))
+                       option_css(resolved), numbering_css, title_css, *margin))
     if any('<math ' in part for part in (body, title_html, subtitle_html)):
         font = base64.b64encode((ROOT / 'STIXTwoMath.woff2').read_bytes()).decode('ascii')
         style += ("\n@font-face { font-family: 'Paper Math'; "

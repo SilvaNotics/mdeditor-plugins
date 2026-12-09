@@ -464,6 +464,22 @@ $$
         self.assertIn('counter(page, decimal)', rule)
         self.assertNotIn('@bottom-right', html)
 
+    def test_numbered_headings_emit_hierarchical_css_counters(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        self.source.write_text('# Title\n\n## Methods\n\n### Detail\n\nBody.', encoding='utf-8')
+        html = paper.html_document({
+            'input': {'name': self.source.name, 'path': str(self.source)},
+            'options': {'layout': 'thesis', 'language': 'en', 'numberHeadings': True},
+        })[0]
+        self.assertIn('.numbered main h1 { counter-reset: h2; counter-increment: h1; }', html)
+        self.assertIn('.numbered main h2 { counter-reset: h3; counter-increment: h2; }', html)
+        self.assertIn('content: counter(h1) ". ";', html)
+        self.assertIn('content: counter(h1) "." counter(h2) ". ";', html)
+
 
 if __name__ == '__main__':
     unittest.main()

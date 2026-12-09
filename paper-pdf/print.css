@@ -74,6 +74,19 @@ main h1 { font-size: 1.4em; }
 main h2 { font-size: 1.25em; }
 main h3 { font-size: 1.06em; }
 main h4, main h5, main h6 { font-size: 1em; }
+.numbered main { counter-reset: h1; }
+.numbered main h1 { counter-reset: h2; counter-increment: h1; }
+.numbered main h2 { counter-reset: h3; counter-increment: h2; }
+.numbered main h3 { counter-reset: h4; counter-increment: h3; }
+.numbered main h4 { counter-reset: h5; counter-increment: h4; }
+.numbered main h5 { counter-reset: h6; counter-increment: h5; }
+.numbered main h6 { counter-increment: h6; }
+.numbered main h1::before { content: counter(h1) ". "; }
+.numbered main h2::before { content: counter(h1) "." counter(h2) ". "; }
+.numbered main h3::before { content: counter(h1) "." counter(h2) "." counter(h3) ". "; }
+.numbered main h4::before { content: counter(h1) "." counter(h2) "." counter(h3) "." counter(h4) ". "; }
+.numbered main h5::before { content: counter(h1) "." counter(h2) "." counter(h3) "." counter(h4) "." counter(h5) ". "; }
+.numbered main h6::before { content: counter(h1) "." counter(h2) "." counter(h3) "." counter(h4) "." counter(h5) "." counter(h6) ". "; }
 .ieee:lang(en) main :is(h1, h2) { text-align: center; font-variant-caps: small-caps; font-weight: 400; }
 .ieee:lang(en) main h3 { font-style: italic; font-weight: 400; }
 main > :first-child { margin-top: 0; }

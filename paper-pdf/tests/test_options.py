@@ -8,8 +8,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = spec_from_file_location('paper_options', ROOT / 'src/mdeditor_paper_pdf/options.py')
 options = module_from_spec(SPEC)
 SPEC.loader.exec_module(options)
-sys.path.insert(0, str(ROOT / 'src'))
-from mdeditor_paper_pdf import layout
 
 
 class OptionTests(unittest.TestCase):
@@ -66,8 +64,18 @@ class OptionTests(unittest.TestCase):
         self.assertIn('manuscript', {item['value'] for item in fields['layout']['choices']})
 
     def test_font_css_selects_only_the_document_language(self):
-        zh = layout.font_css('zh-Hans')
-        en = layout.font_css('en')
+        source = str(ROOT / 'src')
+        before = set(sys.modules)
+        sys.path.insert(0, source)
+        try:
+            from mdeditor_paper_pdf import layout
+            zh = layout.font_css('zh-Hans')
+            en = layout.font_css('en')
+        finally:
+            sys.path.remove(source)
+            for name in set(sys.modules) - before:
+                if name == 'mdeditor_paper_pdf' or name.startswith('mdeditor_paper_pdf.'):
+                    del sys.modules[name]
         self.assertIn("font-family: 'Noto Serif SC'", zh)
         self.assertNotIn("font-family: 'Noto Serif JP'", zh)
         self.assertNotIn("font-family: 'Noto Sans SC'", zh)

@@ -64,6 +64,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: paper-pdf-${{ needs.verify.outputs.version }}
@@ -77,7 +80,12 @@ jobs:
           ARCHIVE: ${{ needs.verify.outputs.archive }}
         run: |
           test "$TAG" = "paper-pdf/v$VERSION"
+          awk -v version="$VERSION" '
+            /^## / { if (found) exit; found = ($2 == version); next }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
           gh release create "$TAG" "dist/$ARCHIVE" \
             --verify-tag \
             --title "Paper PDF v$VERSION" \
-            --notes "Self-contained Paper PDF plugin archive. Includes offline fonts and pinned Python dependencies."
+            --notes-file release-notes.md

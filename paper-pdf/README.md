@@ -1,8 +1,9 @@
 # Paper PDF
 
-The plugin offers a LaTeX-inspired single-column article and an IEEE-inspired two-column paper.
-It produces a selectable-text PDF from HTML and CSS. It is a general paper template, not a
-publisher's submission specification. It supports Markdown headings, emphasis, links, lists,
+The plugin offers general journal, IEEE, Chinese thesis and review-manuscript presets. It
+produces a selectable-text PDF from HTML and CSS. These are general paper templates, not a
+publisher's or university's private submission specification. It supports Markdown headings,
+emphasis, links, lists,
 blockquote, strikethrough, tables, endnotes, formulas, code, and local raster images. Image paths must stay within the source directory and
 must not pass through symlinks. Remote assets and raw HTML do not run. PDF preview images are
 rasterized on demand from the already generated PDF.
@@ -25,8 +26,10 @@ small caps, and third-level Markdown headings use italic. The optional subtitle 
 body font at a smaller size than the default title.
 
 The printer uses available system fonts and embeds glyph subsets in the PDF. The source repository
-keeps the font CSS, license texts and `fonts/assets.lock.json`; the 945 WOFF2 binaries are fetched
-by the repository build workflow, SHA-256 checked and included in the release ZIP. The ZIP is
+keeps the font CSS, license texts and `fonts/assets.lock.json`; the 488 WOFF2 binaries are fetched
+by the repository build workflow, SHA-256 checked and included in the release ZIP. System CJK
+sans-serif fonts remain preferred for headings; when none is available, bundled serif bold keeps
+the heading typography consistent instead of falling back to an unrelated family. The ZIP is
 self-contained, and PDF export makes no runtime font requests. If a preferred
 font is missing, it falls back to the next available family. For example, a Windows installation
 may use Microsoft JhengHei, Yu Gothic and Malgun Gothic for Traditional Chinese, Japanese
@@ -65,6 +68,18 @@ lang: en
 ---
 ```
 
+The four `layout` values are `article` for a general journal, `ieee`, `thesis` and `manuscript`.
+The older `article` and `ieee` values remain compatible.
+
+Additional controls cover page margins, column gap and separator, body size, line spacing,
+paragraph spacing, first-line indent, body and heading alignment, heading numbering, affiliations,
+corresponding-author text and page-number placement. Page margin and column-gap values use
+millimetres; `0` keeps the selected preset.
+
+The review-manuscript preset uses double line spacing and continuous page numbers. It does not
+claim physical line numbers because Chromium cannot create stable line numbers for reflowed print
+pages.
+
 Without a title, a leading level-one Markdown heading becomes the title, or the filename is used.
 Use the **Title** group to edit multiple lines and select size, alignment, weight, italic and
 font family. Edit the optional subtitle in the same group. Both fields accept inline Markdown
@@ -73,8 +88,9 @@ to `0` to use the template default. **Document language** overrides detection
 from the prose and is useful for mixed text or for choosing Traditional Chinese explicitly. Click
 **Update preview** after changing the options and then **Save As** to save the generated file.
 
-The CLI takes the same field IDs. For example, put `{"layout":"ieee","titleSize":22,
-"titleWeight":"regular","titleItalic":true,"pageNumbers":"roman"}` in `options.json`.
+The CLI takes the same field IDs. For example, put `{"layout":"thesis","marginLeft":30,
+"lineSpacing":"1.5","firstLineIndent":"2em","numberHeadings":true,"pageNumbers":"roman"}` in
+`options.json`.
 
 ```sh
 mdeditor plugin enable io.mdeditor.paper-pdf
@@ -90,7 +106,7 @@ Use the plugin's isolated uv project environment from the repository root. It cr
 uv sync --project paper-pdf --locked
 uv run --project paper-pdf playwright install chromium
 uv run --project paper-pdf python tools/build-plugin.py paper-pdf
-python -m zipfile -e dist/io.mdeditor.paper-pdf-0.1.0.zip dist/paper-pdf-test
+python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.0.zip dist/paper-pdf-test
 MDEDITOR_PAPER_PDF_ROOT="$PWD/dist/paper-pdf-test" uv run --project paper-pdf python -m unittest discover -s paper-pdf/tests -v
 ```
 

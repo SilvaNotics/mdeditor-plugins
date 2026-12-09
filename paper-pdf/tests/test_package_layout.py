@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from zipfile import ZipFile
 
@@ -13,6 +14,13 @@ REPO = PLUGIN.parent
 
 
 class PackageLayoutTests(unittest.TestCase):
+    def test_versions_are_synchronized_for_release(self):
+        manifest = json.loads((PLUGIN / 'manifest.json').read_text(encoding='utf-8'))
+        with (PLUGIN / 'pyproject.toml').open('rb') as stream:
+            project = tomllib.load(stream)['project']
+        self.assertEqual(manifest['version'], '0.2.0')
+        self.assertEqual(project['version'], manifest['version'])
+
     def test_font_binaries_are_generated_assets_not_source_files(self):
         self.assertFalse(list((PLUGIN / 'fonts' / 'font-files').glob('*.woff2')))
         self.assertFalse((PLUGIN / 'STIXTwoMath.woff2').exists())
@@ -43,7 +51,7 @@ class PackageLayoutTests(unittest.TestCase):
                 cwd=REPO, text=True, capture_output=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            archive = output / 'io.mdeditor.paper-pdf-0.1.0.zip'
+            archive = output / 'io.mdeditor.paper-pdf-0.2.0.zip'
             self.assertTrue(archive.is_file())
             self.assertLess(archive.stat().st_size, 18 * 1024 * 1024)
             with ZipFile(archive) as bundle:
@@ -67,7 +75,7 @@ class PackageLayoutTests(unittest.TestCase):
                 self.assertFalse(any('/.venv/' in f or f.startswith('.venv/') for f in names))
                 self.assertFalse(any('__pycache__' in f for f in names))
                 manifest = json.loads(bundle.read('manifest.json'))
-                self.assertEqual(manifest['version'], '0.1.0')
+                self.assertEqual(manifest['version'], '0.2.0')
                 self.assertIn(b'playwright==1.65.3', bundle.read('requirements.lock'))
                 for key, asset in assets.items():
                     filename = 'STIXTwoMath.woff2' if key == 'STIXTwoMath.woff2' else f'fonts/font-files/{key}.woff2'

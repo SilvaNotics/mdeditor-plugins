@@ -464,6 +464,38 @@ $$
         self.assertIn('counter(page, decimal)', rule)
         self.assertNotIn('@bottom-right', html)
 
+    def test_every_page_number_position_and_column_controls_emit_css(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        self.source.write_text('# Paper\n\nBody.', encoding='utf-8')
+        for position, box in (
+            ('footer-right', 'bottom-right'),
+            ('footer-center', 'bottom-center'),
+            ('header-right', 'top-right'),
+            ('header-center', 'top-center'),
+        ):
+            with self.subTest(position=position):
+                html = paper.html_document({
+                    'input': {'name': self.source.name, 'path': str(self.source)},
+                    'options': {
+                        'pageNumbers': 'decimal',
+                        'pageNumberPosition': position,
+                    },
+                })[0]
+                self.assertIn(f'@{box} {{ content: counter(page, decimal)', html)
+        html = paper.html_document({
+            'input': {'name': self.source.name, 'path': str(self.source)},
+            'options': {
+                'layout': 'ieee', 'columnGap': 9, 'columnRule': True,
+            },
+        })[0]
+        self.assertIn('class="ieee column-rule"', html)
+        self.assertIn('.ieee main { column-gap: 9mm; }', html)
+        self.assertIn('.ieee.column-rule main { column-rule: .5pt solid #999; }', html)
+
     def test_numbered_headings_emit_hierarchical_css_counters(self):
         from importlib.util import module_from_spec, spec_from_file_location
 

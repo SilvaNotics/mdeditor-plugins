@@ -1,6 +1,7 @@
 """Chromium printing, equation fitting and PDF-page previews."""
 
 from contextlib import closing
+import os
 import re
 
 from .layout import FONT_ORIGIN, FONTS, html_document, paper_size
@@ -47,6 +48,20 @@ def fit_formulas(page):
     }''')
 
 
+def launch_browser(playwright):
+    from playwright.sync_api import Error
+
+    channels = ('msedge', 'chrome', 'chromium') if os.name == 'nt' else ('chromium',)
+    failure = None
+    for channel in channels:
+        try:
+            return playwright.chromium.launch(
+                channel=channel, timeout=25000, args=['--disable-background-networking'])
+        except Error as error:
+            failure = error
+    raise failure
+
+
 def render_pdf(request):
     from playwright.sync_api import sync_playwright
     import pypdfium2 as pdfium
@@ -57,7 +72,7 @@ def render_pdf(request):
     viewport_width = int((paper_width - 36) * 96 / 25.4)
     send('progress', percent=25)
     with sync_playwright() as playwright:
-        with playwright.chromium.launch(channel='chromium', timeout=25000, args=['--disable-background-networking']) as browser:
+        with launch_browser(playwright) as browser:
             context = browser.new_context(offline=True, java_script_enabled=False, service_workers='block',
                                           viewport={'width': viewport_width, 'height': 900})
             context.route('**/*', serve_asset)

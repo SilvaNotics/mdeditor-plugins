@@ -31,7 +31,6 @@ jobs:
           echo "archive=io.mdeditor.paper-pdf-$version.zip" >> "$GITHUB_OUTPUT"
       - run: uv sync --project paper-pdf --locked
       - run: uv run --project paper-pdf python tools/build-plugin.py paper-pdf --prepare-fonts
-      - run: uv run --project paper-pdf playwright install chromium
       - run: uv run --project paper-pdf python tools/build-plugin.py paper-pdf --output dist
       - name: Extract packaged plugin for runtime tests
         env:

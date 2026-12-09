@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import unicodedata
+from unittest.mock import patch
 
 ROOT = Path(os.environ.get('MDEDITOR_PAPER_PDF_ROOT', Path(__file__).resolve().parents[1]))
 
@@ -94,6 +95,15 @@ A reference[^q].
             self.assertGreater(text.get_charbox(titles[0])[1], text.get_charbox(titles[1])[1] + 25)
         self.assertRegex(self.pdf.read_bytes(), rb'/BaseFont /[^\s/]*STIXTwoMath')
 
+    def test_run_uses_system_browser_without_managed_chromium(self):
+        self.source.write_text('# System browser\n\nPDF export without a managed browser download.', encoding='utf-8')
+        browsers = self.dir / 'empty-browsers'
+        browsers.mkdir()
+        with patch.dict(os.environ, {'PLAYWRIGHT_BROWSERS_PATH': str(browsers)}):
+            self.call('run', output=str(self.pdf))
+        self.assertTrue(self.pdf.is_file())
+        self.assertGreater(self.pdf.stat().st_size, 1000)
+
     def test_simsun_title_styles_change_printed_glyphs(self):
         from PIL import ImageChops
         import pypdfium2 as pdfium
@@ -135,7 +145,7 @@ A reference[^q].
 ''', encoding='utf-8')
         request = {'input': {'name': self.source.name, 'path': str(self.source)},
                    'options': {'titleWeight': 'regular'}}
-        with sync_playwright() as pw, pw.chromium.launch(channel='chromium') as browser:
+        with sync_playwright() as pw, paper.launch_browser(pw) as browser:
             page = browser.new_page()
             page.emulate_media(media='print')
             page.set_content(paper.html_document(request)[0])
@@ -199,7 +209,7 @@ $$literal$$
 ```
 ''', encoding='utf-8')
         request = {'input': {'name': self.source.name, 'path': str(self.source)}, 'options': {}}
-        with sync_playwright() as pw, pw.chromium.launch(channel='chromium') as browser:
+        with sync_playwright() as pw, paper.launch_browser(pw) as browser:
             page = browser.new_page()
             page.emulate_media(media='print')
             page.set_content(paper.html_document(request)[0])
@@ -292,7 +302,7 @@ $$
 """, encoding='utf-8')
         request = {'input': {'name': self.source.name, 'path': str(self.source)},
                    'options': {'layout': 'ieee'}}
-        with sync_playwright() as pw, pw.chromium.launch(channel='chromium') as browser:
+        with sync_playwright() as pw, paper.launch_browser(pw) as browser:
             page = browser.new_page()
             page.emulate_media(media='print')
             page.set_content(paper.html_document(request)[0])

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 — 2026-12-09
+
+- Reuse installed Microsoft Edge or Google Chrome for PDF rendering on
+  Windows, with managed Chromium retained as a fallback.
+- Avoid a separate browser download during first-time plugin setup on Windows
+  while preserving offline export and the existing PDF layout.
+
 ## 0.2.1 — 2026-12-09
 
 - Fix section numbering when the leading level-one heading becomes the paper

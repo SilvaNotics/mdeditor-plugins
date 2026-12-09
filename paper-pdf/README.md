@@ -11,8 +11,10 @@ rasterized on demand from the already generated PDF.
 ## Install
 
 Open Settings → Plugins, install the ZIP and enable Paper PDF. The first setup downloads a
-private Python, the plugin's pinned dependencies and Chromium into MDEditor's plugin data directory.
-The action appears under File → Export → Paper PDF.
+private Python and the plugin's pinned dependencies into MDEditor's plugin data directory.
+On Windows, PDF rendering uses the installed Microsoft Edge or Google Chrome, so a second Chromium
+download is not required. Other systems provision managed Chromium. The action appears under
+File → Export → Paper PDF.
 
 ## Typography
 
@@ -104,9 +106,10 @@ Use the plugin's isolated uv project environment from the repository root. It cr
 
 ```sh
 uv sync --project paper-pdf --locked
+# Only needed on systems without a compatible system Edge or Chrome.
 uv run --project paper-pdf playwright install chromium
 uv run --project paper-pdf python tools/build-plugin.py paper-pdf
-python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.1.zip dist/paper-pdf-test
+python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.2.zip dist/paper-pdf-test
 MDEDITOR_PAPER_PDF_ROOT="$PWD/dist/paper-pdf-test" uv run --project paper-pdf python -m unittest discover -s paper-pdf/tests -v
 ```
 

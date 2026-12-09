@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from mdeditor_paper_pdf.layout import html_document as html_document
 from mdeditor_paper_pdf.markdown import markdown
-from mdeditor_paper_pdf.pdf import fit_formulas as fit_formulas, preview, render_pdf
+from mdeditor_paper_pdf.pdf import fit_formulas as fit_formulas, launch_browser as launch_browser, preview, render_pdf
 from mdeditor_paper_pdf.protocol import send
 
 

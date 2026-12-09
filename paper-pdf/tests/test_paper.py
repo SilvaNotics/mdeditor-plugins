@@ -410,6 +410,22 @@ $$
         self.call('preview', artifact=str(self.pdf), page=2, output=str(image))
         self.assertEqual(image.read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
 
+    def test_layout_uses_resolved_professional_preset_values(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        self.source.write_text('# Thesis\n\nBody.', encoding='utf-8')
+        html = paper.html_document({
+            'input': {'name': self.source.name, 'path': str(self.source)},
+            'options': {'layout': 'thesis', 'language': 'zh-Hans'},
+        })[0]
+        self.assertIn('class="thesis numbered"', html)
+        self.assertIn('@page { size: A4; margin: 25mm 25mm 25mm 30mm; }', html)
+        self.assertIn('body { font-size: 12pt; line-height: 1.5; }', html)
+        self.assertIn('text-indent: 2em;', html)
+
 
 if __name__ == '__main__':
     unittest.main()

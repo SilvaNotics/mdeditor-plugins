@@ -1,0 +1,53 @@
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = spec_from_file_location('paper_options', ROOT / 'src/mdeditor_paper_pdf/options.py')
+options = module_from_spec(SPEC)
+SPEC.loader.exec_module(options)
+
+
+class OptionTests(unittest.TestCase):
+    def test_presets_resolve_layout_defaults(self):
+        self.assertEqual(options.resolve_options({'layout': 'article'}, 'en')['bodySize'], '11pt')
+        self.assertEqual(options.resolve_options({'layout': 'ieee'}, 'en')['paper'], 'Letter')
+        self.assertEqual(options.resolve_options({'layout': 'thesis'}, 'zh-Hans')['firstLineIndent'], '2em')
+        self.assertEqual(options.resolve_options({'layout': 'manuscript'}, 'en')['lineSpacing'], '2')
+
+    def test_unknown_layout_and_out_of_range_values_fall_back(self):
+        resolved = options.resolve_options({
+            'layout': 'unknown', 'bodySize': '99', 'marginTop': -4,
+            'pageNumberPosition': 'elsewhere',
+        }, 'en')
+        self.assertEqual(resolved['layout'], 'article')
+        self.assertEqual(resolved['bodySize'], '11pt')
+        self.assertEqual(resolved['marginTop'], '21mm')
+        self.assertEqual(resolved['pageNumberPosition'], 'footer-right')
+
+    def test_explicit_overrides_replace_preset_values(self):
+        resolved = options.resolve_options({
+            'layout': 'thesis', 'marginTop': 12, 'bodySize': '10',
+            'lineSpacing': '1.15', 'paragraphSpacing': 'large',
+            'firstLineIndent': 'none', 'numberHeadings': False,
+        }, 'zh-Hans')
+        self.assertEqual(resolved['marginTop'], '12mm')
+        self.assertEqual(resolved['bodySize'], '10pt')
+        self.assertEqual(resolved['lineSpacing'], '1.15')
+        self.assertEqual(resolved['paragraphSpacing'], '.8em')
+        self.assertEqual(resolved['firstLineIndent'], '0')
+        self.assertFalse(resolved['numberHeadings'])
+
+    def test_css_contains_only_normalized_values(self):
+        css = options.option_css(options.resolve_options({
+            'layout': 'manuscript', 'marginLeft': '30; color:red',
+            'headingAlignment': 'center', 'columnRule': True,
+        }, 'en'))
+        self.assertIn('@page { size: A4; margin: 25mm 25mm 25mm 25mm; }', css)
+        self.assertIn('body { font-size: 12pt; line-height: 2; }', css)
+        self.assertNotIn('color:red', css)
+        self.assertIn('main :is(h1, h2, h3, h4, h5, h6) { text-align: center; }', css)
+
+
+if __name__ == '__main__':
+    unittest.main()

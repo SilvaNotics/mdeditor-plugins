@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .images import images
 from .markdown import language_tag, markdown
+from .options import option_css, resolve_options
 
 ROOT = Path(__file__).resolve().parents[2]
 FONTS = ROOT / 'fonts'
@@ -35,8 +36,10 @@ def html_document(request):
     warnings = []
     images(md, Path(source) if source else None, warnings)
     body = md.renderer.render(tokens, md.options, env)
-    layout = 'ieee' if options.get('layout') == 'ieee' else 'article'
-    size = paper_size(options)
+    lang = language_tag(options.get('language')) or defaults['language']
+    resolved = resolve_options(options, lang)
+    layout = resolved['layout']
+    size = resolved['paper']
     counter = {'decimal': 'decimal', 'roman': 'lower-roman', 'Roman': 'upper-roman'}.get(options.get('pageNumbers', 'decimal'))
     margin = ['@page {', f'size: {size};']
     for key, box in [('header', 'top-center'), ('footer', 'bottom-left')]:
@@ -53,7 +56,6 @@ def html_document(request):
     authors = escape(options.get('authors', ''))
     abstract = escape(options.get('abstract', ''))
     keywords = escape(options.get('keywords', ''))
-    lang = language_tag(options.get('language')) or defaults['language']
     direction = 'rtl' if lang == 'ar' else 'ltr'
     abstract_label, keywords_label = {
         'zh-Hans': ('摘要', '关键词'), 'zh-Hant': ('摘要', '關鍵詞'), 'ja': ('要旨', 'キーワード'),
@@ -76,7 +78,8 @@ def html_document(request):
     author_html = f'<p class="authors">{authors}</p>' if authors else ''
     abstract_html = f'<p class="abstract"><strong>{abstract_label}.</strong> {abstract}</p>' if abstract else ''
     keywords_html = f'<p class="keywords"><strong>{keywords_label}.</strong> {keywords}</p>' if keywords else ''
-    style = '\n'.join(((ROOT / 'print.css').read_text(encoding='utf-8'), font_css(), title_css, *margin))
+    style = '\n'.join(((ROOT / 'print.css').read_text(encoding='utf-8'), font_css(),
+                       option_css(resolved), title_css, *margin))
     if any('<math ' in part for part in (body, title_html, subtitle_html)):
         font = base64.b64encode((ROOT / 'STIXTwoMath.woff2').read_bytes()).decode('ascii')
         style += ("\n@font-face { font-family: 'Paper Math'; "
@@ -85,7 +88,11 @@ def html_document(request):
                              f'<p class="subtitle">{subtitle_html}</p>' if subtitle else '',
                              author_html, abstract_html, keywords_html))
     header = f'<header>{paper_details}</header>' if paper_details else ''
-    return f'''<!doctype html><html lang="{lang}" dir="{direction}" class="{layout}"><head><meta charset="utf-8">
+    classes = ' '.join(part for part in (
+        layout, 'numbered' if resolved['numberHeadings'] else '',
+        'column-rule' if resolved['columnRule'] else '',
+    ) if part)
+    return f'''<!doctype html><html lang="{lang}" dir="{direction}" class="{classes}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data: https://paper-fonts.invalid; base-uri 'none'; form-action 'none'">
 <title>{escape(title)}</title><style>{style}</style></head>
 <body>{header}

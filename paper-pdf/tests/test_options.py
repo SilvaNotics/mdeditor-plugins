@@ -1,4 +1,5 @@
 from importlib.util import module_from_spec, spec_from_file_location
+import json
 from pathlib import Path
 import unittest
 
@@ -47,6 +48,19 @@ class OptionTests(unittest.TestCase):
         self.assertIn('body { font-size: 12pt; line-height: 2; }', css)
         self.assertNotIn('color:red', css)
         self.assertIn('main :is(h1, h2, h3, h4, h5, h6) { text-align: center; }', css)
+
+    def test_manifest_exposes_professional_layout_fields(self):
+        manifest = json.loads((ROOT / 'manifest.json').read_text(encoding='utf-8'))
+        fields = {item['id']: item for item in manifest['actions'][0]['options']}
+        expected = {
+            'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'columnGap',
+            'columnRule', 'bodySize', 'lineSpacing', 'paragraphSpacing',
+            'firstLineIndent', 'bodyAlignment', 'headingAlignment',
+            'numberHeadings', 'affiliations', 'corresponding', 'pageNumberPosition',
+        }
+        self.assertLessEqual(expected, fields.keys())
+        self.assertIn('thesis', {item['value'] for item in fields['layout']['choices']})
+        self.assertIn('manuscript', {item['value'] for item in fields['layout']['choices']})
 
 
 if __name__ == '__main__':

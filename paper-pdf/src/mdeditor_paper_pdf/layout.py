@@ -42,18 +42,31 @@ def html_document(request):
     size = resolved['paper']
     counter = {'decimal': 'decimal', 'roman': 'lower-roman', 'Roman': 'upper-roman'}.get(options.get('pageNumbers', 'decimal'))
     margin = ['@page {', f'size: {size};']
-    for key, box in [('header', 'top-center'), ('footer', 'bottom-left')]:
+    position = resolved['pageNumberPosition']
+    header_value = options.get('header', '').replace('\r', ' ').replace('\n', ' ')
+    if counter and position == 'header-center' and header_value:
+        margin.append(f'@top-center {{ content: {css_string(header_value[:180])} " · " counter(page, {counter}); font-size: 8pt }}')
+    else:
+        if header_value:
+            margin.append(f'@top-center {{ content: {css_string(header_value[:180])}; font-size: 8pt }}')
+        if counter:
+            box = {
+                'footer-right': 'bottom-right', 'footer-center': 'bottom-center',
+                'header-right': 'top-right', 'header-center': 'top-center',
+            }[position]
+            margin.append(f'@{box} {{ content: counter(page, {counter}); font-size: 8pt }}')
+    for key, box in [('footer', 'bottom-left')]:
         value = options.get(key, '').replace('\r', ' ').replace('\n', ' ')
         if value:
             margin.append(f'@{box} {{ content: {css_string(value[:180])}; font-size: 8pt }}')
-    if counter:
-        margin.append(f'@bottom-right {{ content: counter(page, {counter}); font-size: 8pt }}')
     margin.append('}')
     title = options.get('title', '')
     title_html = md.renderInline(title) if title else ''
     subtitle = options.get('subtitle', '')
     subtitle_html = md.renderInline(subtitle) if subtitle else ''
     authors = escape(options.get('authors', ''))
+    affiliations = escape(options.get('affiliations', ''))
+    corresponding = escape(options.get('corresponding', ''))
     abstract = escape(options.get('abstract', ''))
     keywords = escape(options.get('keywords', ''))
     direction = 'rtl' if lang == 'ar' else 'ltr'
@@ -76,6 +89,8 @@ def html_document(request):
                  f'header h1 {{ font-size: {title_size}pt; font-weight: {title_weight}; '
                  f'font-style: {title_slant}; font-family: var(--{title_font}); }}')
     author_html = f'<p class="authors">{authors}</p>' if authors else ''
+    affiliations_html = f'<p class="affiliations">{affiliations}</p>' if affiliations else ''
+    corresponding_html = f'<p class="corresponding">{corresponding}</p>' if corresponding else ''
     abstract_html = f'<p class="abstract"><strong>{abstract_label}.</strong> {abstract}</p>' if abstract else ''
     keywords_html = f'<p class="keywords"><strong>{keywords_label}.</strong> {keywords}</p>' if keywords else ''
     style = '\n'.join(((ROOT / 'print.css').read_text(encoding='utf-8'), font_css(),
@@ -86,7 +101,8 @@ def html_document(request):
                   f"src: url(data:font/woff2;base64,{font}) format('woff2'); }}")
     paper_details = ''.join((f'<h1>{title_html}</h1>' if title else '',
                              f'<p class="subtitle">{subtitle_html}</p>' if subtitle else '',
-                             author_html, abstract_html, keywords_html))
+                             author_html, affiliations_html, corresponding_html,
+                             abstract_html, keywords_html))
     header = f'<header>{paper_details}</header>' if paper_details else ''
     classes = ' '.join(part for part in (
         layout, 'numbered' if resolved['numberHeadings'] else '',

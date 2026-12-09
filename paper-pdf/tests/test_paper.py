@@ -426,6 +426,44 @@ $$
         self.assertIn('body { font-size: 12pt; line-height: 1.5; }', html)
         self.assertIn('text-indent: 2em;', html)
 
+    def test_affiliations_and_corresponding_author_render_in_header(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        self.source.write_text('# Paper\n\nBody.', encoding='utf-8')
+        html = paper.html_document({
+            'input': {'name': self.source.name, 'path': str(self.source)},
+            'options': {
+                'affiliations': 'Department of Computer Science\nExample University',
+                'corresponding': 'author@example.org',
+            },
+        })[0]
+        self.assertIn('<p class="affiliations">', html)
+        self.assertIn('Department of Computer Science', html)
+        self.assertIn('<p class="corresponding">', html)
+        self.assertIn('author@example.org', html)
+
+    def test_header_center_page_number_combines_with_running_header(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        self.source.write_text('# Paper\n\nBody.', encoding='utf-8')
+        html = paper.html_document({
+            'input': {'name': self.source.name, 'path': str(self.source)},
+            'options': {
+                'pageNumbers': 'decimal', 'pageNumberPosition': 'header-center',
+                'header': 'Journal',
+            },
+        })[0]
+        rule = next(line for line in html.splitlines() if line.startswith('@top-center'))
+        self.assertIn('\\4a ', rule)
+        self.assertIn('counter(page, decimal)', rule)
+        self.assertNotIn('@bottom-right', html)
+
 
 if __name__ == '__main__':
     unittest.main()

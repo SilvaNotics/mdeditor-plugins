@@ -40,12 +40,43 @@
           ]
         },
         {
+          "label": "Page geometry",
+          "labels": {
+            "zh": "页边距与分栏"
+          },
+          "fields": [
+            "marginTop",
+            "marginRight",
+            "marginBottom",
+            "marginLeft",
+            "columnGap",
+            "columnRule"
+          ]
+        },
+        {
+          "label": "Typography",
+          "labels": {
+            "zh": "正文排版"
+          },
+          "fields": [
+            "bodySize",
+            "lineSpacing",
+            "paragraphSpacing",
+            "firstLineIndent",
+            "bodyAlignment",
+            "headingAlignment",
+            "numberHeadings"
+          ]
+        },
+        {
           "label": "Paper details",
           "labels": {
             "zh": "论文信息"
           },
           "fields": [
             "authors",
+            "affiliations",
+            "corresponding",
             "abstract",
             "keywords"
           ]
@@ -58,7 +89,8 @@
           "fields": [
             "header",
             "footer",
-            "pageNumbers"
+            "pageNumbers",
+            "pageNumberPosition"
           ]
         }
       ],
@@ -81,6 +113,20 @@
               "label": "IEEE two columns",
               "labels": {
                 "zh": "IEEE 双栏"
+              }
+            },
+            {
+              "value": "thesis",
+              "label": "Chinese thesis",
+              "labels": {
+                "zh": "中文毕业论文"
+              }
+            },
+            {
+              "value": "manuscript",
+              "label": "Review manuscript",
+              "labels": {
+                "zh": "审稿稿"
               }
             }
           ],
@@ -180,6 +226,304 @@
               }
             }
           ]
+        },
+        {
+          "id": "marginTop",
+          "label": "Top margin (mm, 0 = preset)",
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 60,
+          "labels": {
+            "zh": "上边距（毫米，0 为预设）"
+          }
+        },
+        {
+          "id": "marginRight",
+          "label": "Right margin (mm, 0 = preset)",
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 60,
+          "labels": {
+            "zh": "右边距（毫米，0 为预设）"
+          }
+        },
+        {
+          "id": "marginBottom",
+          "label": "Bottom margin (mm, 0 = preset)",
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 60,
+          "labels": {
+            "zh": "下边距（毫米，0 为预设）"
+          }
+        },
+        {
+          "id": "marginLeft",
+          "label": "Left margin (mm, 0 = preset)",
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 60,
+          "labels": {
+            "zh": "左边距（毫米，0 为预设）"
+          }
+        },
+        {
+          "id": "columnGap",
+          "label": "Column gap (mm, 0 = preset)",
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 20,
+          "labels": {
+            "zh": "分栏间距（毫米，0 为预设）"
+          }
+        },
+        {
+          "id": "columnRule",
+          "label": "Separator between columns",
+          "type": "boolean",
+          "default": false,
+          "labels": {
+            "zh": "显示分栏分隔线"
+          }
+        },
+        {
+          "id": "bodySize",
+          "label": "Body text size",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "正文字号"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Preset default",
+              "labels": {
+                "zh": "按预设"
+              }
+            },
+            {
+              "value": "10",
+              "label": "10 pt"
+            },
+            {
+              "value": "11",
+              "label": "11 pt"
+            },
+            {
+              "value": "12",
+              "label": "12 pt"
+            },
+            {
+              "value": "13",
+              "label": "13 pt"
+            }
+          ]
+        },
+        {
+          "id": "lineSpacing",
+          "label": "Line spacing",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "行距"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Preset default",
+              "labels": {
+                "zh": "按预设"
+              }
+            },
+            {
+              "value": "single",
+              "label": "Single",
+              "labels": {
+                "zh": "单倍"
+              }
+            },
+            {
+              "value": "1.15",
+              "label": "1.15"
+            },
+            {
+              "value": "1.3",
+              "label": "1.3"
+            },
+            {
+              "value": "1.5",
+              "label": "1.5"
+            },
+            {
+              "value": "double",
+              "label": "Double",
+              "labels": {
+                "zh": "双倍"
+              }
+            }
+          ]
+        },
+        {
+          "id": "paragraphSpacing",
+          "label": "Paragraph spacing",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "段间距"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Preset default",
+              "labels": {
+                "zh": "按预设"
+              }
+            },
+            {
+              "value": "none",
+              "label": "None",
+              "labels": {
+                "zh": "无"
+              }
+            },
+            {
+              "value": "small",
+              "label": "Small",
+              "labels": {
+                "zh": "小"
+              }
+            },
+            {
+              "value": "medium",
+              "label": "Medium",
+              "labels": {
+                "zh": "中"
+              }
+            },
+            {
+              "value": "large",
+              "label": "Large",
+              "labels": {
+                "zh": "大"
+              }
+            }
+          ]
+        },
+        {
+          "id": "firstLineIndent",
+          "label": "First-line indent",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "首行缩进"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Preset default",
+              "labels": {
+                "zh": "按预设"
+              }
+            },
+            {
+              "value": "none",
+              "label": "None",
+              "labels": {
+                "zh": "无"
+              }
+            },
+            {
+              "value": "1em",
+              "label": "1 character"
+            },
+            {
+              "value": "2em",
+              "label": "2 characters"
+            },
+            {
+              "value": "3em",
+              "label": "3 characters"
+            }
+          ]
+        },
+        {
+          "id": "bodyAlignment",
+          "label": "Body alignment",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "正文对齐"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Language default",
+              "labels": {
+                "zh": "按语言"
+              }
+            },
+            {
+              "value": "justify",
+              "label": "Justified",
+              "labels": {
+                "zh": "两端对齐"
+              }
+            },
+            {
+              "value": "start",
+              "label": "Left aligned",
+              "labels": {
+                "zh": "左对齐"
+              }
+            }
+          ]
+        },
+        {
+          "id": "headingAlignment",
+          "label": "Section heading alignment",
+          "type": "choice",
+          "default": "auto",
+          "labels": {
+            "zh": "章节标题对齐"
+          },
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Preset default",
+              "labels": {
+                "zh": "按预设"
+              }
+            },
+            {
+              "value": "start",
+              "label": "Left aligned",
+              "labels": {
+                "zh": "左对齐"
+              }
+            },
+            {
+              "value": "center",
+              "label": "Centered",
+              "labels": {
+                "zh": "居中"
+              }
+            }
+          ]
+        },
+        {
+          "id": "numberHeadings",
+          "label": "Number section headings",
+          "type": "boolean",
+          "default": false,
+          "labels": {
+            "zh": "章节标题自动编号"
+          }
         },
         {
           "id": "title",
@@ -325,6 +669,24 @@
           }
         },
         {
+          "id": "affiliations",
+          "label": "Author affiliations",
+          "type": "multiline",
+          "default": "",
+          "labels": {
+            "zh": "作者单位"
+          }
+        },
+        {
+          "id": "corresponding",
+          "label": "Corresponding author",
+          "type": "string",
+          "default": "",
+          "labels": {
+            "zh": "通讯作者"
+          }
+        },
+        {
           "id": "abstract",
           "label": "Abstract",
           "type": "multiline",
@@ -388,6 +750,45 @@
           ],
           "labels": {
             "zh": "页码"
+          }
+        },
+        {
+          "id": "pageNumberPosition",
+          "label": "Page number position",
+          "type": "choice",
+          "default": "footer-right",
+          "choices": [
+            {
+              "value": "footer-right",
+              "label": "Footer right",
+              "labels": {
+                "zh": "页脚右侧"
+              }
+            },
+            {
+              "value": "footer-center",
+              "label": "Footer center",
+              "labels": {
+                "zh": "页脚居中"
+              }
+            },
+            {
+              "value": "header-right",
+              "label": "Header right",
+              "labels": {
+                "zh": "页眉右侧"
+              }
+            },
+            {
+              "value": "header-center",
+              "label": "Header center",
+              "labels": {
+                "zh": "页眉居中"
+              }
+            }
+          ],
+          "labels": {
+            "zh": "页码位置"
           }
         }
       ]

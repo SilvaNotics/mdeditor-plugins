@@ -104,6 +104,52 @@ A reference[^q].
         self.assertTrue(self.pdf.is_file())
         self.assertGreater(self.pdf.stat().st_size, 1000)
 
+    def test_launch_browser_tries_system_edge_then_chrome(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+        from playwright.sync_api import Error as PlaywrightError
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        attempts = []
+
+        class Chromium:
+            def launch(self, **options):
+                attempts.append(options['channel'])
+                if options['channel'] != 'chrome':
+                    raise PlaywrightError('not installed')
+                return 'browser'
+
+        class Playwright:
+            chromium = Chromium()
+
+        self.assertEqual(paper.launch_browser(Playwright()), 'browser')
+        self.assertEqual(attempts, ['msedge', 'chrome'])
+
+        class Missing:
+            def launch(self, **options):
+                raise PlaywrightError('missing')
+
+        class NoBrowser:
+            chromium = Missing()
+
+        with self.assertRaisesRegex(RuntimeError, 'Microsoft Edge or Google Chrome'):
+            paper.launch_browser(NoBrowser())
+
+    def test_warning_budget_matches_the_plugin_protocol(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location('paper_pdf', ROOT / 'entry.py')
+        paper = module_from_spec(spec)
+        spec.loader.exec_module(paper)
+        from mdeditor_paper_pdf import pdf
+        warnings = ['Skipped image'] * 50
+        pdf.add_warning(warnings, 'One more warning')
+        self.assertEqual(len(warnings), 50)
+        room = ['Skipped image'] * 49
+        pdf.add_warning(room, 'One more warning')
+        self.assertEqual(room[-1], 'One more warning')
+
     def test_simsun_title_styles_change_printed_glyphs(self):
         from PIL import ImageChops
         import pypdfium2 as pdfium

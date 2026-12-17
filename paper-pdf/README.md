@@ -12,9 +12,9 @@ rasterized on demand from the already generated PDF.
 
 Open Settings → Plugins, install the ZIP and enable Paper PDF. The first setup downloads a
 private Python and the plugin's pinned dependencies into MDEditor's plugin data directory.
-On Windows, PDF rendering uses the installed Microsoft Edge or Google Chrome, so a second Chromium
-download is not required. Other systems provision managed Chromium. The action appears under
-File → Export → Paper PDF.
+On every platform, PDF rendering uses Microsoft Edge or Google Chrome already installed on the
+machine; MDEditor does not download a private Chromium. Install one of those browsers if neither
+is present. The action appears under File → Export → Paper PDF.
 
 ## Typography
 
@@ -106,12 +106,13 @@ Use the plugin's isolated uv project environment from the repository root. It cr
 
 ```sh
 uv sync --project paper-pdf --locked
-# Only needed on systems without a compatible system Edge or Chrome.
-uv run --project paper-pdf playwright install chromium
 uv run --project paper-pdf python tools/build-plugin.py paper-pdf
-python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.2.zip dist/paper-pdf-test
+python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.3.zip dist/paper-pdf-test
 MDEDITOR_PAPER_PDF_ROOT="$PWD/dist/paper-pdf-test" uv run --project paper-pdf python -m unittest discover -s paper-pdf/tests -v
 ```
+
+Install Microsoft Edge or Google Chrome before running the browser-backed tests. Paper PDF does
+not need Playwright's managed Chromium download.
 
 The first plugin build downloads the locked font assets into the ignored root `.cache/` directory
 and verifies their SHA-256 hashes. To prefetch separately, run

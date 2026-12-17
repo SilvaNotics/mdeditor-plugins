@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 — 2026-12-17
+
+- Use the system Microsoft Edge or Google Chrome for PDF rendering on Windows, macOS and Linux.
+  Paper PDF no longer provisions or falls back to Playwright's managed Chromium, which could stall
+  during first-time setup. A machine with neither browser reports a clear error instead.
+- Keep the PDF warning list within the plugin protocol's 50-entry limit when skipped images and
+  oversized display equations appear in the same export.
+
 ## 0.2.2 — 2026-12-09
 
 - Reuse installed Microsoft Edge or Google Chrome for PDF rendering on

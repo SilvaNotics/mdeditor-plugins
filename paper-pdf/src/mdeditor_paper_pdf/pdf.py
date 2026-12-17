@@ -1,11 +1,19 @@
 """Chromium printing, equation fitting and PDF-page previews."""
 
 from contextlib import closing
-import os
 import re
 
 from .layout import FONT_ORIGIN, FONTS, html_document, paper_size
 from .protocol import send
+
+
+WARNING_LIMIT = 50
+
+
+def add_warning(warnings, message):
+    # Protocol v1 allows at most 50 warnings in one run response.
+    if len(warnings) < WARNING_LIMIT:
+        warnings.append(message)
 
 
 def serve_asset(route):
@@ -51,15 +59,18 @@ def fit_formulas(page):
 def launch_browser(playwright):
     from playwright.sync_api import Error
 
-    channels = ('msedge', 'chrome', 'chromium') if os.name == 'nt' else ('chromium',)
+    # Use the Chromium-compatible browser already installed on the machine on every platform.
+    # The managed download can stall forever at zero bytes and is deliberately not a dependency.
     failure = None
-    for channel in channels:
+    for channel in ('msedge', 'chrome'):
         try:
             return playwright.chromium.launch(
                 channel=channel, timeout=25000, args=['--disable-background-networking'])
         except Error as error:
             failure = error
-    raise failure
+    raise RuntimeError(
+        'No supported system browser is installed. Install Microsoft Edge or Google Chrome '
+        'to export PDF.') from failure
 
 
 def render_pdf(request):
@@ -83,11 +94,12 @@ def render_pdf(request):
             if '<math ' in html:
                 reduced = fit_formulas(page)
                 if reduced:
-                    warnings.append('Some display equations need substantial reduction to fit the selected text-column width. Split them into multiple lines for easier reading.')
+                    add_warning(warnings, 'Some display equations need substantial reduction to fit the selected text-column width. Split them into multiple lines for easier reading.')
             send('progress', percent=60)
             page.pdf(path=request['output'], prefer_css_page_size=True, print_background=True, outline=True, tagged=True)
     with pdfium.PdfDocument(request['output']) as document:
-        return {'pages': len(document), 'warnings': warnings}
+        # Protocol v1 allows at most 50 warnings; skipped images can already use all of them.
+        return {'pages': len(document), 'warnings': warnings[:50]}
 
 
 def preview(request):

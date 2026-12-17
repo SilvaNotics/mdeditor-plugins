@@ -18,6 +18,7 @@ again. See the plugin README for the dependencies and example CLI use.
 Each plugin has its own version in its manifest and pyproject.toml. Release Paper PDF with
 the annotated tag `paper-pdf/v<version>`; the workflow verifies that tag against the plugin
 metadata, builds and tests one portable ZIP on Windows, then attaches it to a GitHub release.
-The same ZIP installs on Windows, macOS and Linux; Python dependencies and Chromium are
-provisioned privately for the destination platform by the editor. Font binaries are downloaded
-and hash checked during packaging, never committed.
+The same ZIP installs on Windows, macOS and Linux; Python dependencies are provisioned
+privately for the destination platform by the editor. Browser-backed plugins use the Microsoft
+Edge or Google Chrome already installed on that machine; MDEditor does not download a browser.
+Font binaries are downloaded and hash checked during packaging, never committed.

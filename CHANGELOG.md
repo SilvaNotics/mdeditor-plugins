@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.8 — 2026-12-19
+
+- Normalize Windows verbatim source directories (`\\?\E:\...`) before resolving images, so
+  parent-relative attachments such as `../attachments/note/01.jpg` load when the desktop app
+  passes its canonical document directory. Previously every such image was skipped, printing
+  only its alt text; the desktop host now also passes a normal display path. Only Windows
+  drive-absolute and case-insensitive UNC prefixes are stripped; POSIX filenames stay literal
+  and non-drive verbatim namespaces such as volume GUIDs are left intact.
+- Bump the plugin build and remote-image user agent to 0.2.8.
+
 ## 0.2.7 — 2026-12-19
 
 - Keep CJK closing punctuation attached only to the single inline formula or code span

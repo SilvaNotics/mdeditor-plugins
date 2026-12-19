@@ -793,6 +793,52 @@ One reference[^one], then the same reference again[^one].
             images = [image for image in page.get_objects() if image.type == 3]
             self.assertGreaterEqual(len(images), 4)
 
+    @unittest.skipIf(os.name != 'nt', 'Windows verbatim path coverage')
+    def test_windows_verbatim_source_directory_embeds_parent_relative_images(self):
+        from PIL import Image
+        import pypdfium2 as pdfium
+        from contextlib import closing
+        from urllib.parse import quote
+
+        chapter = self.dir / '笔记' / 'chapter'
+        attachments = self.dir / '笔记' / 'attachments' / '图 片(1)'
+        chapter.mkdir(parents=True)
+        attachments.mkdir(parents=True)
+        Image.new('RGB', (32, 18), (180, 80, 40)).save(attachments / '01.png', format='PNG')
+        self.source = chapter / 'note.md'
+        relative = quote('../attachments/图 片(1)/01.png')
+        self.source.write_text(f'# Images\n\n![父级相对图片]({relative})\n', encoding='utf-8')
+        # Documents.path() on Windows is canonicalised and starts with \\?\.
+        verbatim = '\\\\?\\' + str(chapter)
+        html, warnings = self.paper_module().html_document({
+            'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': verbatim},
+            'options': {'layout': 'ieee'},
+        })
+        self.assertFalse(warnings)
+        self.assertIn('<img src="data:image/png;base64,', html)
+        result = self.call('run', source_dir=verbatim, output=str(self.pdf), options={'layout': 'ieee'})
+        self.assertFalse(result['warnings'])
+        with pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page:
+            images = [image for image in page.get_objects() if image.type == 3]
+            self.assertEqual(len(images), 1)
+
+    def test_verbatim_path_normalization_handles_drive_unc_and_posix_paths(self):
+        sys.path.insert(0, str(ROOT / 'src'))
+        from mdeditor_paper_pdf.images import _windows_plain_path, plain_path
+
+        drive = '\\\\?\\e:\\笔记\\图 片\\note.md'
+        self.assertEqual(_windows_plain_path(drive), 'e:\\笔记\\图 片\\note.md')
+        self.assertEqual(
+            _windows_plain_path('\\\\?\\uNc\\server\\share\\笔记\\note.md'),
+            '\\\\server\\share\\笔记\\note.md')
+        volume = '\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\note.md'
+        self.assertEqual(_windows_plain_path(volume), volume)
+        self.assertEqual(_windows_plain_path('/home/笔记/图 片/note.md'),
+                         '/home/笔记/图 片/note.md')
+        expected = 'e:\\笔记\\图 片\\note.md' if os.name == 'nt' else drive
+        self.assertEqual(plain_path(drive), expected)
+        self.assertEqual(plain_path('/home/笔记/图 片/note.md'), '/home/笔记/图 片/note.md')
+
     def test_network_share_paths_are_not_pre_rejected(self):
         sys.path.insert(0, str(ROOT / 'src'))
         from mdeditor_paper_pdf.images import local_path

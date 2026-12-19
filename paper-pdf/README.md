@@ -7,7 +7,10 @@ emphasis, `==highlight==`, links and bare http(s)/www URLs, lists and task lists
 blockquote, strikethrough, tables, endnotes, formulas, code, and raster images. Links stay
 clickable in the exported PDF. Images may be relative to the source directory (including
 explicit `..` segments), absolute local paths, symbolic links, network shares, base64
-`data:image` URLs, or remote `http(s)` URLs downloaded at export time. Every image is bounded to
+`data:image` URLs, or remote `http(s)` URLs downloaded at export time. On Windows, verbatim
+drive-absolute and UNC source directories (`\\?\...`) are normalized before relative image names
+are resolved; POSIX filenames keep literal backslashes and non-drive verbatim namespaces stay
+intact. Every image is bounded to
 12 MiB as a raster image (24 MiB embedded in total), remote fetches time out after 8 seconds, and
 transformed images stay under 24 million pixels. Raw HTML does not run. PDF preview images are
 rasterized on demand from the already generated PDF.
@@ -117,7 +120,7 @@ Use the plugin's isolated uv project environment from the repository root. It cr
 ```sh
 uv sync --project paper-pdf --locked
 uv run --project paper-pdf python tools/build-plugin.py paper-pdf
-python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.7.zip dist/paper-pdf-test
+python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.8.zip dist/paper-pdf-test
 MDEDITOR_PAPER_PDF_ROOT="$PWD/dist/paper-pdf-test" uv run --project paper-pdf python -m unittest discover -s paper-pdf/tests -v
 ```
 

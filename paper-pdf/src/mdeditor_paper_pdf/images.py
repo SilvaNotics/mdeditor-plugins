@@ -4,6 +4,7 @@ import base64
 import binascii
 from html import escape
 from io import BytesIO
+import os
 from pathlib import Path
 import re
 import stat
@@ -37,7 +38,7 @@ def remote_bytes(url):
     if parts.scheme.lower() not in ('http', 'https') or not parts.netloc:
         raise ValueError('Unsupported remote image URL')
     request = Request(url.strip(), headers={
-        'User-Agent': 'MDEditor-Paper-PDF/0.2.7',
+        'User-Agent': 'MDEditor-Paper-PDF/0.2.8',
         'Accept': 'image/*,*/*;q=0.8',
     })
     with urlopen(request, timeout=REMOTE_TIMEOUT) as response:
@@ -50,8 +51,28 @@ def remote_bytes(url):
     return png_bytes(raw)
 
 
+def _windows_plain_path(text):
+    """Turn a Windows verbatim drive or UNC path into its normal spelling."""
+    if text[:8].lower() == '\\\\?\\unc\\':
+        return '\\\\' + text[8:]
+    if text.startswith('\\\\?\\'):
+        rest = text[4:]
+        # A volume GUID or another non-drive namespace has no plain Win32 spelling. Leave it
+        # verbatim rather than turning it into a relative name; resolve() still accepts it.
+        if (len(rest) >= 3 and rest[0].isascii() and rest[0].isalpha()
+                and rest[1:3] == ':\\'):
+            return rest
+    return text
+
+
+def plain_path(value):
+    """Normalize Windows verbatim paths on Windows; POSIX backslashes are literal names."""
+    text = str(value)
+    return _windows_plain_path(text) if os.name == 'nt' else text
+
+
 def local_path(source, url):
-    decoded = unquote(url)
+    decoded = plain_path(unquote(url))
     if not decoded or any(ord(char) < 32 or ord(char) == 127 for char in decoded):
         raise ValueError('Unsupported image path')
     if url.lower().startswith('file:'):
@@ -80,7 +101,9 @@ def local_path(source, url):
         raise ValueError('Expected a local image path')
     if source is None:
         raise ValueError('Relative images need a source directory')
-    directory = Path(source).resolve(strict=True)
+    # Windows canonical paths may arrive with a `\\?\` prefix. Joining `..` onto a verbatim
+    # path is not normalised by Windows, so parent-relative attachments would miss.
+    directory = Path(plain_path(source)).resolve(strict=True)
     if not directory.is_dir():
         raise ValueError('Expected a source directory')
     name = decoded.replace('\\', '/')

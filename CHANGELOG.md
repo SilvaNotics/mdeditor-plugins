@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.7 — 2026-12-19
+
+- Keep CJK closing punctuation attached only to the single inline formula or code span
+  immediately before it. A lazy pattern previously wrapped whole paragraphs in one nowrap span,
+  overflowing narrow columns and overprinting lines and images in all layouts.
+- Drop optional spacing lengths such as `\\[2pt]` after LaTeX row breaks, so `cases` and other
+  multi-row formulas print clean rows instead of literal `[2pt]` markers.
+- Bump the plugin build and remote-image user agent to 0.2.7.
+
 ## 0.2.6 — 2026-12-19
 
 - Render task-list checkboxes without Python 3.12-only f-string syntax so the plugin's declared

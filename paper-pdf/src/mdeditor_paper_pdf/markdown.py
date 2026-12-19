@@ -153,11 +153,19 @@ def align_long_equation(content):
     return '\\begin{aligned}\n' + ' \\\\\n'.join(rows) + '\n\\end{aligned}'
 
 
+# latex2mathml treats the optional spacing after a row break (`\\[2pt]`) as literal row
+# content. Row spacing does not change the formula's meaning, so drop the optional length.
+ROW_SPACING = re.compile(
+    r'\\\\(\*?)\s*\[\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*'
+    r'(?:pt|mm|cm|in|em|ex|pc|bp|dd|cc|sp|mu)\s*\]')
+
+
 def math(content, options):
     from latex2mathml.converter import convert
     try:
         if len(content) > 4096:
             raise ValueError('Formula is too large')
+        content = ROW_SPACING.sub(r'\\\\\1', content)
         if options['display_mode']:
             content = align_long_equation(content)
         # Use the converter's unnumbered alignment table for the AMS aligned environment.

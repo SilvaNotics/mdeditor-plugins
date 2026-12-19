@@ -47,7 +47,10 @@ The plugin includes STIX Two Math for formulas under the [SIL Open Font License]
 The source lock records the upstream URL and expected hash for each font asset.
 
 Put long equations in separate `$$` blocks. `aligned`, `cases`, and matrix environments such as
-`pmatrix` preserve their rows. In the IEEE layout, display equations are centered within their column. Long chained equalities
+`pmatrix` preserve their rows; optional row-break spacing such as `\\[2pt]` is ignored instead of
+printing as formula text. CJK closing punctuation stays attached only to the single inline
+formula or code span immediately before it, so printed lines never overflow into columns or
+images. In the IEEE layout, display equations are centered within their column. Long chained equalities
 are split into aligned rows when the relation marks are at the top level. Existing `aligned`,
 `cases` and matrix rows are preserved. Equations stay within their own column. Oversized math is fitted inside measured wrappers without changing MathML font metrics;
 the preview warns when fitting requires substantial reduction. Put wide derivations in
@@ -114,7 +117,7 @@ Use the plugin's isolated uv project environment from the repository root. It cr
 ```sh
 uv sync --project paper-pdf --locked
 uv run --project paper-pdf python tools/build-plugin.py paper-pdf
-python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.6.zip dist/paper-pdf-test
+python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.7.zip dist/paper-pdf-test
 MDEDITOR_PAPER_PDF_ROOT="$PWD/dist/paper-pdf-test" uv run --project paper-pdf python -m unittest discover -s paper-pdf/tests -v
 ```
 

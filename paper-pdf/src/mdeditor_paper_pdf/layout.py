@@ -24,8 +24,14 @@ FONT_FILES = {
 }
 
 
+# Only the element immediately before the punctuation may be kept together. A lazy
+# `.*?</span>` spans across any earlier math/code element that is not directly followed by
+# punctuation and wraps whole paragraphs in a nowrap span, which overlaps printed lines.
 INLINE_PUNCTUATION = re.compile(
-    r'(<span class="math inline">.*?</span>|<code>.*?</code>)([，。；：！？、）】》」』]+)')
+    r'(?P<element><span class="math inline"><math\b[^>]*>(?:(?!</math>).)*</math></span>'
+    r'|<code>(?:(?!</code>).)*</code>)'
+    r'(?P<mark>[，。；：！？、）】》」』]+)',
+    re.S)
 FOOTNOTE_BACKREF = re.compile(
     r'<a href="#fnref[^"]*" class="footnote-backref">.*?</a>')
 
@@ -34,7 +40,7 @@ def keep_punctuation(html):
     """Keep CJK closing punctuation attached to the inline element before it."""
     html = FOOTNOTE_BACKREF.sub('', html)
     return INLINE_PUNCTUATION.sub(
-        r'<span class="keep-punctuation">\1\2</span>', html)
+        r'<span class="keep-punctuation">\g<element>\g<mark></span>', html)
 
 def font_css(language):
     names = (*FONT_FILES['base'], *FONT_FILES.get(language, ()))

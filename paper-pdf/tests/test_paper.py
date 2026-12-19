@@ -914,5 +914,96 @@ One reference[^one], then the same reference again[^one].
         self.assertFalse([line for line in lines if line.startswith(('。', '，', '；', '：'))], lines)
 
 
+    def test_keep_punctuation_wraps_only_the_element_immediately_before_it(self):
+        from html.parser import HTMLParser
+
+        self.source.write_text(
+            '# 排版\n\n'
+            '这个函数在 $[0,2]$ 上只有 $x=1$ 一个间断点，函数值被单独提成 $f(1)=1$，于是右侧当 '
+            '$x\\to 1^+$ 时趋于 $2$，这个 $2$ 是所有逼近值趋近的目标，却因为 $x=1$ 处被强行取了 '
+            '$1$ 而取不到——最大值不存在；左侧分支当 $x\\to 0^+$ 时趋于 $1$、当 $x\\to 1^-$ 时趋于 '
+            '$0$，下确界 $0$ 同样取不到。两条曲线各自都规规矩矩，可一旦在 $x=1$ 处断一下，'
+            '**最值定理与有界性定理赖以成立的"连续"就没了**，尽管这函数其实有界（$0<f(x)\\le 2$）。\n\n'
+            '这一行的 `code`，与 `code`、下一处。\n', encoding='utf-8')
+        html = self.paper_module().html_document({
+            'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': str(self.dir)},
+            'options': {'layout': 'thesis', 'language': 'zh-Hans'},
+        })[0]
+
+        class Keeps(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.depth = 0
+                self.current = None
+                self.keeps = []
+
+            def handle_starttag(self, tag, attrs):
+                if self.current is None:
+                    if tag == 'span' and 'keep-punctuation' in dict(attrs).get('class', '').split():
+                        self.current = {'math': 0, 'code': 0, 'text': []}
+                        self.depth = 1
+                        self.embedded = 0
+                    return
+                if tag == 'span':
+                    self.depth += 1
+                elif tag == 'math':
+                    self.current['math'] += 1
+                    self.embedded += 1
+                elif tag == 'code':
+                    self.current['code'] += 1
+                    self.embedded += 1
+
+            def handle_endtag(self, tag):
+                if self.current is None:
+                    return
+                if tag == 'math':
+                    self.embedded -= 1
+                elif tag == 'code':
+                    self.embedded -= 1
+                elif tag == 'span':
+                    self.depth -= 1
+                    if self.depth == 0:
+                        self.keeps.append(self.current)
+                        self.current = None
+
+            def handle_data(self, data):
+                if self.current is not None and not self.embedded:
+                    self.current['text'].append(data)
+
+        parser = Keeps()
+        parser.feed(html)
+        self.assertGreaterEqual(len(parser.keeps), 4)
+        for keep in parser.keeps:
+            with self.subTest(keep=keep):
+                self.assertEqual(keep['math'] + keep['code'], 1)
+                self.assertLessEqual(set(''.join(keep['text'])), set('，。；：！？、）】》」』'))
+
+    def test_cases_row_spacing_lengths_print_as_rows_not_literal_text(self):
+        import pypdfium2 as pdfium
+
+        self.source.write_text(
+            '# 分段函数\n\n'
+            '取\n\n'
+            '$$f(x) = \\begin{cases} -x + 1, & 0 \\le x < 1, \\\\[2pt] 1, & x = 1, '
+            '\\\\[4pt] -x + 3, & 1 < x \\le 2. \\end{cases}$$\n', encoding='utf-8')
+        html = self.paper_module().html_document({
+            'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': str(self.dir)},
+            'options': {'layout': 'thesis', 'language': 'zh-Hans'},
+        })[0]
+        math_html = html[html.index('<math'):html.index('</math>') + len('</math>')]
+        self.assertNotIn('2pt', math_html)
+        self.assertNotIn('4pt', math_html)
+        self.assertEqual(math_html.count('<mtr>'), 3)
+        self.call('run', output=str(self.pdf), options={'layout': 'thesis', 'language': 'zh-Hans'})
+        with pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page, \
+                closing(page.get_textpage()) as text:
+            contents = ' '.join(text.get_text_bounded().split())
+        self.assertNotIn('2pt', contents)
+        self.assertNotIn('4pt', contents)
+        normalized = unicodedata.normalize('NFKC', contents).replace(' ', '')
+        for expected in ('−x+1', 'x=1', '−x+3'):
+            self.assertIn(expected, normalized)
+
+
 if __name__ == '__main__':
     unittest.main()

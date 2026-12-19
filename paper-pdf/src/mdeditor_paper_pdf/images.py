@@ -37,7 +37,7 @@ def remote_bytes(url):
     if parts.scheme.lower() not in ('http', 'https') or not parts.netloc:
         raise ValueError('Unsupported remote image URL')
     request = Request(url.strip(), headers={
-        'User-Agent': 'MDEditor-Paper-PDF/0.2.6',
+        'User-Agent': 'MDEditor-Paper-PDF/0.2.7',
         'Accept': 'image/*,*/*;q=0.8',
     })
     with urlopen(request, timeout=REMOTE_TIMEOUT) as response:

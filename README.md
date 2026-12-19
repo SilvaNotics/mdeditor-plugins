@@ -9,7 +9,7 @@ same MDEditor document-plugin protocol v1.
 | [Paper PDF](paper-pdf/README.md) | Journal-inspired PDF export with paged preview |
 
 Build one plugin with `python tools/build-plugin.py paper-pdf`. The first build downloads font assets into an ignored repository cache and checks every file against `paper-pdf/fonts/assets.lock.json`; the resulting ZIP remains fully offline at runtime. Each plugin owns its `pyproject.toml`, virtual environment and tests. Generated ZIPs go to the ignored repository-level `dist/` directory. Install the ZIP from MDEditor's Settings →
-Plugins, or with `mdeditor plugin install dist/io.mdeditor.paper-pdf-0.1.0.zip`. Enable the plugin after installation. The desktop editor prepares a private runtime. The CLI
+Plugins, or with `mdeditor plugin install dist/io.mdeditor.paper-pdf-0.2.6.zip`. Enable the plugin after installation. The desktop editor prepares a private runtime. The CLI
 can reuse a runtime already prepared by the desktop editor in the same data directory. An update requires enabling the new code
 again. See the plugin README for the dependencies and example CLI use.
 

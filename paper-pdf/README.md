@@ -3,9 +3,13 @@
 The plugin offers general journal, IEEE, Chinese thesis and review-manuscript presets. It
 produces a selectable-text PDF from HTML and CSS. These are general paper templates, not a
 publisher's or university's private submission specification. It supports Markdown headings,
-emphasis, links, lists,
-blockquote, strikethrough, tables, endnotes, formulas, code, and local raster images. Image paths must stay within the source directory and
-must not pass through symlinks. Remote assets and raw HTML do not run. PDF preview images are
+emphasis, `==highlight==`, links and bare http(s)/www URLs, lists and task lists,
+blockquote, strikethrough, tables, endnotes, formulas, code, and raster images. Links stay
+clickable in the exported PDF. Images may be relative to the source directory (including
+explicit `..` segments), absolute local paths, symbolic links, network shares, base64
+`data:image` URLs, or remote `http(s)` URLs downloaded at export time. Every image is bounded to
+12 MiB as a raster image (24 MiB embedded in total), remote fetches time out after 8 seconds, and
+transformed images stay under 24 million pixels. Raw HTML does not run. PDF preview images are
 rasterized on demand from the already generated PDF.
 
 ## Install
@@ -25,7 +29,10 @@ Gothic for headings and Mincho for the subtitle and body. Korean prefers Batang 
 Arabic prefers Traditional Arabic or Naskh and flows right to left, with left-to-right formulas.
 In English IEEE-style papers, the default title is 24 pt regular, section headings use centered
 small caps, and third-level Markdown headings use italic. The optional subtitle uses the
-body font at a smaller size than the default title.
+body font at a smaller size than the default title. Chinese thesis body paragraphs use a
+two-character first-line indent that stays out of inline formulas, quotes, lists, figures and
+endnotes. Highlights render as a restrained print-safe tint matched to the selected preset, and
+closing punctuation stays attached to the preceding formula or code span.
 
 The printer uses available system fonts and embeds glyph subsets in the PDF. The source repository
 keeps the font CSS, license texts and `fonts/assets.lock.json`; the 488 WOFF2 binaries are fetched
@@ -107,7 +114,7 @@ Use the plugin's isolated uv project environment from the repository root. It cr
 ```sh
 uv sync --project paper-pdf --locked
 uv run --project paper-pdf python tools/build-plugin.py paper-pdf
-python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.3.zip dist/paper-pdf-test
+python -m zipfile -e dist/io.mdeditor.paper-pdf-0.2.6.zip dist/paper-pdf-test
 MDEDITOR_PAPER_PDF_ROOT="$PWD/dist/paper-pdf-test" uv run --project paper-pdf python -m unittest discover -s paper-pdf/tests -v
 ```
 

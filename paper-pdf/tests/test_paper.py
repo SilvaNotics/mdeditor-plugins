@@ -43,13 +43,14 @@ A reference[^q].
 
 [^q]: An endnote.
 
-![Remote image](https://invalid.example/a.png)
+![Remote image](http://127.0.0.1:1/a.png)
 
 ''' + '\n\n'.join(f'Paragraph {i:03d}. ' + 'Research text with selectable characters. ' * 13 for i in range(42)), encoding='utf-8')
 
-    def call(self, operation, **extra):
+    def call(self, operation, source_dir=None, **extra):
         request = {'apiVersion': 1, 'action': 'export', 'operation': operation,
-                   'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': str(self.dir)},
+                   'input': {'name': self.source.name, 'path': str(self.source),
+                             'sourceDir': str(source_dir or self.dir)},
                    'options': {}, **extra}
         result = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(ROOT / 'entry.py')],
                                 input=json.dumps(request) + '\n', text=True, encoding='utf-8',
@@ -728,18 +729,189 @@ One reference[^one], then the same reference again[^one].
         self.assertNotIn('@bottom-left { color: red', html)
         self.assertNotIn('display: none', html)
 
-    def test_parent_relative_images_are_not_read(self):
+    def paper_module(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location('paper_pdf_contract', ROOT / 'entry.py')
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_parent_relative_absolute_remote_and_data_url_images_are_embedded(self):
+        from functools import partial
+        from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+        from io import BytesIO
+        import threading
+        from urllib.parse import quote
+
+        from PIL import Image
+        import pypdfium2 as pdfium
+        from contextlib import closing
+
+        class Quiet(SimpleHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(self.dir)))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        remote = self.dir / 'remote.png'
+        Image.new('RGB', (20, 10), (200, 40, 160)).save(remote, format='PNG')
+        chapter = self.dir / 'notes' / 'chapter'
+        attachments = self.dir / 'notes' / 'attachments' / '图 片(1)'
+        chapter.mkdir(parents=True)
+        attachments.mkdir(parents=True)
+        Image.new('RGB', (32, 18), (180, 80, 40)).save(attachments / '01.png', format='PNG')
+        absolute = self.dir / 'absolute image.png'
+        Image.new('RGB', (24, 12), (40, 120, 180)).save(absolute, format='PNG')
+        embedded = BytesIO()
+        Image.new('RGB', (8, 8), (20, 180, 80)).save(embedded, format='PNG')
+        import base64
+        data = 'data:image/png;base64,' + base64.b64encode(embedded.getvalue()).decode('ascii')
+        relative_url = quote('../attachments/图 片(1)/01.png')
+        absolute_url = quote(absolute.as_posix(), safe='/:')
+        self.source = chapter / 'note.md'
+        port = server.server_address[1]
+        remote_url = f'http://127.0.0.1:{port}/remote.png'
+        self.source.write_text(
+            '# Images\n\n'
+            f'![邻接]({relative_url})\n\n'
+            f'![绝对]({absolute_url})\n\n'
+            f'![远程]({remote_url})\n\n'
+            f'![内嵌]({data})\n', encoding='utf-8')
+        html = self.paper_module().html_document({
+            'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': str(chapter)},
+            'options': {'layout': 'thesis', 'language': 'zh-Hans'},
+        })[0]
+        self.assertEqual(html.count('<img src="data:image/png;base64,'), 4)
+        self.assertNotIn('Skip', html)
+        result = self.call('run', source_dir=chapter, output=str(self.pdf), options={
+            'layout': 'thesis', 'language': 'zh-Hans'})
+        self.assertFalse([warning for warning in result['warnings'] if 'Skipped image' in warning])
+        with pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page:
+            images = [image for image in page.get_objects() if image.type == 3]
+            self.assertGreaterEqual(len(images), 4)
+
+    def test_network_share_paths_are_not_pre_rejected(self):
+        sys.path.insert(0, str(ROOT / 'src'))
+        from mdeditor_paper_pdf.images import local_path
+
+        self.assertTrue(local_path(None, '//server/share/figure.png').is_absolute())
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX symlink coverage')
+    def test_relative_image_through_a_symlink_is_embedded(self):
         from PIL import Image
 
-        secret = self.dir.parent / f'{self.dir.name}-secret.png'
-        Image.new('RGB', (8, 8), (220, 20, 20)).save(secret)
-        self.addCleanup(secret.unlink, missing_ok=True)
+        notes = self.dir / 'notes'
+        attachments = notes / 'attachments'
+        attachments.mkdir(parents=True)
+        target = self.dir / 'linked.png'
+        Image.new('RGB', (8, 8), (220, 20, 20)).save(target)
+        link = attachments / 'link.png'
+        link.symlink_to(target)
+        self.source = notes / 'note.md'
+        self.source.write_text('# Images\n\n![linked](attachments/link.png)\n', encoding='utf-8')
+        html, warnings = self.paper_module().html_document({
+            'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': str(notes)},
+            'options': {'layout': 'article'},
+        })
+        self.assertFalse(warnings)
+        self.assertIn('<img src="data:image/png;base64,', html)
+        self.assertIn('alt="linked"', html)
+
+    def test_highlights_and_bare_links_render_and_link_annotations_export(self):
+        import pypdfium2 as pdfium
+        from contextlib import closing
+
         self.source.write_text(
-            '# Images\n\n![outside](../' + secret.name + ')\n', encoding='utf-8')
-        result = self.call('run', output=str(self.pdf), options={'layout': 'article'})
-        self.assertTrue(any('Skipped image' in warning for warning in result['warnings']))
-        with self.pdf.open('rb') as stream:
-            self.assertEqual(stream.read(5), b'%PDF-')
+            '# 链接与高亮\n\n'
+            '正文 ==重点==、==**粗体**== 与 `==代码==`、'
+            '[链接](https://example.org/md) 和 https://example.org/bare，以及 '
+            '[==链接内==](https://example.org/label)。\n\n'
+            '| 列 | 链接 |\n| --- | --- |\n| ==表内== | www.example.org |\n\n'
+            '正文[^a]。\n\n[^a]: 注 ==高亮== 与 https://example.org/note\n', encoding='utf-8')
+        paper = self.paper_module()
+        html = paper.html_document({
+            'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': str(self.dir)},
+            'options': {'layout': 'thesis', 'language': 'zh-Hans'},
+        })[0]
+        self.assertIn('<mark>重点</mark>', html)
+        self.assertIn('<mark><strong>粗体</strong></mark>', html)
+        self.assertIn('<code>==代码==</code>', html)
+        self.assertIn('>==链接内==</a>', html)
+        self.assertIn('<a href="https://example.org/bare">https://example.org/bare</a>，以及', html)
+        self.assertIn('<a href="https://www.example.org">www.example.org</a>', html)
+        self.assertIn('.thesis { --paper-mark: #f6e6a2; }', html)
+        result = self.call('run', output=str(self.pdf), options={
+            'layout': 'thesis', 'language': 'zh-Hans'})
+        self.assertFalse(result['warnings'])
+        raw = self.pdf.read_bytes()
+        for url in ('https://example.org/md', 'https://example.org/bare',
+                    'https://example.org/label', 'https://example.org/note'):
+            self.assertIn(f'/URI ({url})'.encode(), raw)
+        with pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page, \
+                closing(page.get_textpage()) as text:
+            contents = ' '.join(text.get_text_bounded().split())
+        self.assertIn('重点', contents)
+        self.assertIn('粗体', contents)
+        self.assertNotIn('==重点==', contents)
+        self.assertNotIn('==粗体==', contents)
+        self.assertIn('==代码==', contents)
+        self.assertIn('==链接内', contents)
+
+    def test_thesis_first_line_indent_stays_out_of_inline_math_and_punctuation(self):
+        from playwright.sync_api import sync_playwright
+
+        self.source.write_text(
+            '# 定理\n\n'
+            '**解** ==重点== 当 $x>0$ 时，$\\frac{f(x)-f(0)}{x-0}=x\\to 0$；'
+            '当 $x<0$ 时，$\\frac{f(x)-f(0)}{x-0}=-1\\to -1$。左右导数不相等，'
+            '故 $f(x)$ 在 $x=0$ 处不可导。\n\n'
+            '> 引用 $x=0$。\n\n'
+            '- 列表 $x=0$。\n\n'
+            '[^a]: 脚注 $x=0$。\n\n'
+            '正文[^a]。\n', encoding='utf-8')
+        html = self.paper_module().html_document({
+            'input': {'name': self.source.name, 'path': str(self.source), 'sourceDir': str(self.dir)},
+            'options': {'layout': 'thesis', 'language': 'zh-Hans'},
+        })[0]
+        self.assertIn('<span class="keep-punctuation">', html)
+        self.assertIn('.math.inline, .math.block, math { text-indent: 0; }', html)
+        with sync_playwright() as pw, pw.chromium.launch(channel='msedge') as browser:
+            page = browser.new_page()
+            page.emulate_media(media='print')
+            page.set_content(html)
+            metrics = page.evaluate("""() => {
+                const p = document.querySelector('main > p');
+                const math = p.querySelector('.math.inline');
+                const mr = math.getBoundingClientRect();
+                const nr = math.querySelector('math').getBoundingClientRect();
+                const mark = document.querySelector('mark');
+                return {
+                    pIndent: getComputedStyle(p).textIndent,
+                    mathIndent: getComputedStyle(math).textIndent,
+                    extraWidth: mr.width - nr.width,
+                    quoteIndent: getComputedStyle(document.querySelector('blockquote p')).textIndent,
+                    footnoteIndent: getComputedStyle(document.querySelector('.footnotes p')).textIndent,
+                    markBackground: mark ? getComputedStyle(mark).backgroundColor : '',
+                };
+            }""")
+            self.assertEqual(metrics['pIndent'], '32px')
+            self.assertEqual(metrics['mathIndent'], '0px')
+            self.assertLess(abs(metrics['extraWidth']), 0.5)
+            self.assertEqual(metrics['quoteIndent'], '0px')
+            self.assertEqual(metrics['footnoteIndent'], '0px')
+            self.assertEqual(metrics['markBackground'], 'rgb(246, 230, 162)')
+        result = self.call('run', output=str(self.pdf), options={
+            'layout': 'thesis', 'language': 'zh-Hans'})
+        self.assertFalse([warning for warning in result['warnings'] if 'Skipped image' in warning])
+        import pypdfium2 as pdfium
+        from contextlib import closing
+        with pdfium.PdfDocument(self.pdf) as pdf, closing(pdf[0]) as page, \
+                closing(page.get_textpage()) as text:
+            lines = text.get_text_bounded().splitlines()
+        self.assertFalse([line for line in lines if line.startswith(('。', '，', '；', '：'))], lines)
 
 
 if __name__ == '__main__':

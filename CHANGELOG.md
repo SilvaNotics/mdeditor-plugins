@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.2.6 — 2026-12-19
+
+- Render task-list checkboxes without Python 3.12-only f-string syntax so the plugin's declared
+  Python 3.11 range also imports and prints task lists correctly.
+- Bump the plugin build and remote-image user agent to 0.2.6.
+
+## 0.2.5 — 2026-12-19
+
+- Download and embed remote `http(s)` images at export time, bounded to 12 MiB per image with
+  an 8-second timeout and the existing 24 MiB embedded-image and 24-million-pixel limits.
+- Follow symbolic links and junctions and read local images from network shares/UNC paths instead
+  of rejecting them before access; `file:` URLs also resolve as local image paths.
+- Keep explicit `..` segments, absolute paths, base64 data images, format detection from bytes and
+  warning reporting for failed remote or unreadable images.
+
+## 0.2.4 — 2026-12-18
+
+- Render `==highlight==` as `<mark>` with a restrained, print-safe highlight tint for each paper
+  preset. Highlights may contain bold, italic and other inline formatting; code spans and link
+  labels stay literal.
+- Turn bare `http(s)://` and `www.` URLs in prose, lists, tables and endnotes into clickable PDF
+  link annotations, alongside Markdown links and endnote links.
+- Embed images referenced from explicit parent-relative paths, absolute local paths and base64
+  `data:image` URLs, not only same-directory paths. Symlinks and network shares remain refused,
+  and remote URLs remain skipped with a warning.
+- Fix Chinese thesis layout for complex documents: stop the paragraph first-line indent from being
+  inherited into inline formulas (which shifted every formula by two characters and stretched
+  surrounding lines), keep closing punctuation attached to preceding inline formulas/code, center
+  figures and captions, keep endnotes flush and remove return arrows, and render task lists as
+  checkboxes instead of literal `[ ]` markers.
+
 ## 0.2.3 — 2026-12-17
 
 - Use the system Microsoft Edge or Google Chrome for PDF rendering on Windows, macOS and Linux.

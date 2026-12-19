@@ -8,6 +8,7 @@ import re
 LANGUAGE_TAGS = {tag.lower(): tag for tag in ('en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'ru', 'ar')}
 LANGUAGE_TAGS.update({'zh': 'zh-Hans', 'zh-cn': 'zh-Hans', 'zh-sg': 'zh-Hans',
                       'zh-tw': 'zh-Hant', 'zh-hk': 'zh-Hant', 'zh-mo': 'zh-Hant'})
+TRAILING_URL_PUNCTUATION = '.,:;!?\'"。，、；：！？）】》」』'
 SCRIPT = re.compile(r'(?P<ja>[\u3041-\u30fa\uff66-\uff9d])|(?P<ko>[\u1100-\u11ff\uac00-\ud7a3])'
                     r'|(?P<ar>[\u0620-\u064a\u066e-\u06d3])|(?P<ru>[\u0400-\u052f])'
                     r'|(?P<han>[\u3400-\u4dbf\u4e00-\u9fff])|(?P<en>[a-zA-Z]+)')
@@ -64,6 +65,10 @@ def markdown(request):
         text = text[front.end():]
     md = MarkdownIt('commonmark', {'html': False}).enable('table').enable('strikethrough')
     md.use(footnote_plugin).use(dollarmath_plugin, renderer=math, double_inline=True)
+    md.use(highlight_plugin)
+    md.core.ruler.after('inline', 'bare_links', bare_links)
+    md.core.ruler.after('inline', 'task_lists', task_lists)
+    md.add_render_rule('task_checkbox', _render_task_checkbox)
     block_math = math_block_dollar(label_normalizer=lambda label: re.sub(r'\s+', '-', label),
                                   allow_blank_lines=True)
 
@@ -170,3 +175,185 @@ def math(content, options):
 def inline_math(_renderer, tokens, index, _options, _env):
     content = math(tokens[index].content.strip(), {'display_mode': False})
     return f'<span class="math inline">{content}</span>'
+
+
+HIGHLIGHT_BREAKS = {'softbreak', 'hardbreak'}
+
+
+def highlight_plugin(md):
+    md.inline.ruler.before('emphasis', 'highlight', _highlight_tokenize)
+    md.inline.ruler2.before('fragments_join', 'highlight', _highlight_postprocess)
+
+
+def _highlight_tokenize(state, silent):
+    """Recognise ==text== as an emphasis-like delimiter pair (GitHub-style highlight)."""
+    if silent or state.linkLevel > 0:
+        return False
+    pos = state.pos
+    src = state.src
+    maximum = state.posMax
+    if src[pos:pos + 2] != '==' or pos + 2 > maximum:
+        return False
+    if (pos > 0 and src[pos - 1] == '=') or (pos + 2 < maximum and src[pos + 2] == '='):
+        return False
+    before = src[pos - 1] if pos > 0 else '\n'
+    after = src[pos + 2] if pos + 2 < maximum else '\n'
+    can_open = after not in ' \t\r\n' and after != '='
+    can_close = before not in ' \t\r\n' and before != '='
+    if not can_open and not can_close:
+        return False
+    from markdown_it.rules_inline.state_inline import Delimiter
+    token = state.push('text', '', 0)
+    token.content = '=='
+    state.delimiters.append(Delimiter(
+        marker=ord('='), length=0, token=len(state.tokens) - 1,
+        end=-1, open=can_open, close=can_close))
+    state.pos += 2
+    return True
+
+
+def _highlight_postprocess(state):
+    for delimiter in state.delimiters:
+        if delimiter.marker != ord('=') or delimiter.end == -1:
+            continue
+        closing = state.delimiters[delimiter.end]
+        between = state.tokens[delimiter.token + 1:closing.token]
+        if not between or any(token.type in HIGHLIGHT_BREAKS for token in between):
+            continue
+        opening_token = state.tokens[delimiter.token]
+        opening_token.type = 'mark_open'
+        opening_token.tag = 'mark'
+        opening_token.nesting = 1
+        opening_token.markup = '=='
+        opening_token.content = ''
+        closing_token = state.tokens[closing.token]
+        closing_token.type = 'mark_close'
+        closing_token.tag = 'mark'
+        closing_token.nesting = -1
+        closing_token.markup = '=='
+        closing_token.content = ''
+
+
+BARE_URL = re.compile(r'(?:https?://|www\.)[^\s<>"　，。；：！？、（）【】《》「」『』]+', re.I)
+
+
+def _trim_url(url):
+    changed = True
+    while changed and url:
+        changed = False
+        if url[-1] in TRAILING_URL_PUNCTUATION:
+            url = url[:-1]
+            changed = True
+        for close, opening in ((')', '('), (']', '['), ('}', '{')):
+            while url.endswith(close) and url.count(close) > url.count(opening):
+                url = url[:-1]
+                changed = True
+    return url
+
+
+def bare_links(state):
+    """Linkify bare http(s):// and www. URLs in text tokens outside existing links and code."""
+    from markdown_it.token import Token
+
+    for block in state.tokens:
+        if block.type != 'inline' or not block.children:
+            continue
+        result = []
+        link_level = 0
+        for token in block.children:
+            if token.type == 'link_open':
+                link_level += 1
+                result.append(token)
+                continue
+            if token.type == 'link_close':
+                link_level = max(0, link_level - 1)
+                result.append(token)
+                continue
+            if token.type != 'text' or link_level or not BARE_URL.search(token.content):
+                result.append(token)
+                continue
+            text = token.content
+            position = 0
+            for match in BARE_URL.finditer(text):
+                start, end = match.span()
+                if start > 0 and (text[start - 1].isalnum() or text[start - 1] in '_/'):
+                    continue
+                url = _trim_url(match.group(0))
+                if not url or url in ('http://', 'https://', 'www.'):
+                    continue
+                endpoint = start + len(url)
+                if start > position:
+                    piece = Token('text', '', 0)
+                    piece.content = text[position:start]
+                    piece.level = token.level
+                    result.append(piece)
+                href = url if re.match(r'https?://', url, re.I) else 'https://' + url
+                href = state.md.normalizeLink(href)
+                if not state.md.validateLink(href):
+                    position = start
+                    continue
+                opener = Token('link_open', 'a', 1)
+                opener.attrs = {'href': href}
+                opener.markup = 'linkify'
+                opener.info = 'auto'
+                opener.level = token.level
+                label = Token('text', '', 0)
+                label.content = url
+                label.level = token.level + 1
+                closer = Token('link_close', 'a', -1)
+                closer.markup = 'linkify'
+                closer.info = 'auto'
+                closer.level = token.level
+                result.extend((opener, label, closer))
+                position = endpoint
+            if position == 0:
+                result.append(token)
+                continue
+            if position < len(text):
+                rest = Token('text', '', 0)
+                rest.content = text[position:]
+                rest.level = token.level
+                result.append(rest)
+        block.children = result
+
+
+
+TASK_MARKER = re.compile(r'^\[([ xX])\]\s+')
+
+
+def _render_task_checkbox(_renderer, tokens, index, _options, _env):
+    checked = bool(tokens[index].meta.get('checked'))
+    # Build the strings outside an f-string: PEP 701 quote/backslash reuse needs Python 3.12,
+    # while the plugin's declared range starts at 3.11.
+    classes = 'task-checkbox task-checked' if checked else 'task-checkbox'
+    mark = '\u2713' if checked else ''
+    return '<span class="' + classes + '" aria-hidden="true">' + mark + '</span>'
+
+
+def task_lists(state):
+    """Render GFM-style task list markers as checkboxes instead of literal [ ] text."""
+    tokens = state.tokens
+    for index, token in enumerate(tokens):
+        if token.type != 'inline' or not token.children:
+            continue
+        previous = index - 1
+        if previous >= 0 and tokens[previous].type == 'paragraph_open':
+            previous -= 1
+        if previous < 0 or tokens[previous].type != 'list_item_open':
+            continue
+        if index - 1 != previous and index - 2 != previous:
+            continue
+        first = next((child for child in token.children if child.type != 'text' or child.content.strip()), None)
+        if not first or first.type != 'text':
+            continue
+        match = TASK_MARKER.match(first.content)
+        if not match:
+            continue
+        checked = match.group(1).lower() == 'x'
+        first.content = first.content[match.end():]
+        from markdown_it.token import Token
+        box = Token('task_checkbox', 'span', 0)
+        box.meta = {'checked': checked}
+        box.level = first.level
+        token.children.insert(0, box)
+        tokens[previous].attrJoin('class', 'task-list-item')

@@ -1,6 +1,7 @@
 """Journal typography, title options and print HTML."""
 
 import base64
+import re
 from html import escape
 from pathlib import Path
 
@@ -22,6 +23,18 @@ FONT_FILES = {
     'ar': ('NotoNaskhArabicAll.css', 'NotoSansArabic.css'),
 }
 
+
+INLINE_PUNCTUATION = re.compile(
+    r'(<span class="math inline">.*?</span>|<code>.*?</code>)([，。；：！？、）】》」』]+)')
+FOOTNOTE_BACKREF = re.compile(
+    r'<a href="#fnref[^"]*" class="footnote-backref">.*?</a>')
+
+
+def keep_punctuation(html):
+    """Keep CJK closing punctuation attached to the inline element before it."""
+    html = FOOTNOTE_BACKREF.sub('', html)
+    return INLINE_PUNCTUATION.sub(
+        r'<span class="keep-punctuation">\1\2</span>', html)
 
 def font_css(language):
     names = (*FONT_FILES['base'], *FONT_FILES.get(language, ()))
@@ -46,7 +59,7 @@ def html_document(request):
     source = request['input'].get('sourceDir')
     warnings = []
     images(md, Path(source) if source else None, warnings)
-    body = md.renderer.render(tokens, md.options, env)
+    body = keep_punctuation(md.renderer.render(tokens, md.options, env))
     lang = language_tag(options.get('language')) or defaults['language']
     resolved = resolve_options(options, lang)
     layout = resolved['layout']

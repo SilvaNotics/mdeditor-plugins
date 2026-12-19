@@ -116,3 +116,40 @@ math mtd[columnalign="right"] { text-align: right; }
 .math.block { margin-block: .55em .7em; text-align: center; break-inside: avoid; }
 .math.block > math { display: inline-block; inline-size: max-content; margin-inline: auto; }
 .footnotes { font-size: .9em; }
+
+/* Thesis first-line indentation is inherited into inline math boxes, which shifts every
+   formula by two characters and leaves huge gaps in the surrounding line. Only body
+   paragraphs indent; quotes, list items, table cells, captions and endnotes stay flush. */
+.math.inline, .math.block, math { text-indent: 0; }
+main blockquote p, main li p, main td p, main th p, .footnotes p,
+main > p:has(> img), main > p:has(> em:only-child) { text-indent: 0; }
+main > p:has(> img) { text-align: center; break-inside: avoid; }
+main > p:has(> img) + p:has(> em:only-child) {
+  text-align: center; font-size: .9em; margin-top: -.1em; break-before: avoid;
+}
+/* Academic highlight presets: a restrained highlighter tint that survives printing. */
+.article { --paper-mark: #f7efc5; }
+.ieee { --paper-mark: #e9eef6; }
+.thesis { --paper-mark: #f6e6a2; }
+.manuscript { --paper-mark: #f5efd0; }
+mark {
+  color: inherit; background: var(--paper-mark, #f6e6a2);
+  padding: 0 .12em; border-radius: .06em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+/* Links have to stay clickable annotations and readable when a long URL wraps. */
+a { overflow-wrap: anywhere; }
+
+/* A closing mark never starts a line just because an inline formula or span preceded it. */
+.keep-punctuation { white-space: nowrap; }
+
+/* Task rows use a real checkbox in the list gutter instead of a literal [ ] marker. */
+main li.task-list-item { list-style: none; }
+.task-checkbox {
+  display: inline-block; box-sizing: border-box; inline-size: .86em; block-size: .86em;
+  margin-inline-start: -1.25em; margin-inline-end: .38em; vertical-align: -.04em;
+  border: .7pt solid #333; border-radius: .12em; color: #fff; text-align: center;
+  font-size: .78em; line-height: 1.02em;
+}
+.task-checkbox.task-checked { background: #333; }
